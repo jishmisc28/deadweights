@@ -97,9 +97,9 @@ test('double storage: partial migration (some in both, some only in old, some on
     reclaimable: { duplicates: 0, partials: 0, agents: 0, unverifiedDuplicates: 0 },
     doubleStorage: d, vendorActions: [],
   });
-  assert.match(rendered, /1 chat with messages in both stores/);
+  assert.match(rendered, /1 chat with messages in both places/);
   assert.match(rendered, /2 chats with messages exist only there/);
-  assert.match(rendered, /blobs with same key and size/);
+  assert.match(rendered, /matching data in\s+both copies/);
   assert.ok(!rendered.includes(CANARY_TITLE));
   assert.ok(!rendered.includes(CANARY_MSG));
 });
@@ -468,5 +468,68 @@ test('read-only scan leaves no new -wal or -shm files beside Cursor or Grok DBs 
   } finally {
     writer.stdin.end();
     writer.kill('SIGTERM');
+  }
+});
+
+test('first screen handles non-clone volumes, --hardlink wording, --share consistency, and clean word wrapping', async (t) => {
+  const { buildFindings, wrap } = await import('../src/report.js');
+  const baseReport = {
+    version: '0.1.0', tookMs: 10, agents: [], processes: [], processesAvailable: false,
+    partials: [], unreferenced: [], models: [], roots: [], warnings: [],
+    totals: { modelFiles: 2, logical: 244e6, allocated: 244e6, heldAlone: 244e6, agentAllocated: 0, agentSharedSaved: 0, processRss: 0 },
+    reclaimable: { duplicates: 0, partials: 0, agents: 0, unverifiedDuplicates: 0 },
+    doubleStorage: null, vendorActions: [],
+  };
+
+  // Fault 1: on ext4 (cannot clone, no --hardlink), duplicates must appear on the first screen as held back with --hardlink option.
+  const ext4Report = {
+    ...baseReport,
+    duplicates: [{
+      status: 'verified', size: 122e6, keep: { path: '/a', tool: 'Ollama' },
+      copies: [{ path: '/b', tool: 'LM Studio', skip: 'ext4 cannot clone files; allow a hard link with --hardlink', hardlinkFrees: 122e6 }],
+    }],
+  };
+  const f1 = buildFindings(ext4Report);
+  assert.equal(f1.length, 1);
+  assert.equal(f1[0].bytes, 122e6);
+  assert.match(f1[0].headline, /Duplicate local AI models/);
+  assert.match(f1[0].safety, /cannot clone/i);
+  assert.match(f1[0].next, /--hardlink/);
+
+  // Fault 2: with --hardlink enabled, text must NOT promise copy-on-write clones and Next must include --hardlink.
+  const hlReport = {
+    ...baseReport,
+    reclaimable: { ...baseReport.reclaimable, duplicates: 122e6 },
+    duplicates: [{
+      status: 'verified', size: 122e6, keep: { path: '/a', tool: 'Ollama' },
+      copies: [{ path: '/b', tool: 'LM Studio', method: 'hardlink', frees: 122e6 }],
+    }],
+  };
+  const f2 = buildFindings(hlReport);
+  assert.equal(f2.length, 1);
+  assert.ok(!/copy-on-write|clone/i.test(f2[0].safety), 'must not promise clones when using hard links');
+  assert.match(f2[0].safety, /hard link/i);
+  assert.match(f2[0].next, /deadweights reclaim --hardlink/);
+
+  // Fault 3: --share and scan must agree on the top finding and use OS-neutral wording on Linux.
+  const home = tempHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const cacheFile = path.join(home, '.cache/huggingface/hub/old.tmp');
+  fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+  fs.writeFileSync(cacheFile, Buffer.alloc(2 * 1024 * 1024, 1));
+  const oldDate = new Date(Date.now() - 30 * 86400000);
+  fs.utimesSync(cacheFile, oldDate, oldDate);
+  const scanJson = JSON.parse(run(home, ['--json']).stdout);
+  const shareJson = JSON.parse(run(home, ['--share', '--json']).stdout);
+  assert.equal(shareJson.agents, scanJson.totals.agentAllocated);
+  assert.equal(shareJson.models, scanJson.totals.allocated);
+  const expectedTop = buildFindings(scanJson)[0];
+  if (expectedTop) assert.ok(shareJson.topFinding.includes(expectedTop.headline));
+
+  // Word-wrap check: long lines wrap at spaces, never breaking words across lines.
+  const wrapped = wrap('Cursor / Grok Build: 594 chats with messages in both places (5.6 GB in overlapping session files)', 60, '            ');
+  assert.ok(wrapped.length >= 2);
+  for (const line of wrapped) {
+    assert.ok(!/sess$|f$/.test(line.trim()), `word split across lines: ${line}`);
   }
 });

@@ -1,7 +1,15 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-28)
 
-First version: scan, reclaim, undo, purge, history, ps and stop, for macOS and Linux.
+Initial public release on GitHub (`jishmisc28/deadweights`) for macOS and Linux (Node 20+).
 
-Known gaps: reclaim, undo and purge have not been run on real model files yet (on one Apple Silicon Mac, one approved idle cache and one approved old Claude Code session were tested; other destructive tests used generated fixtures); `shrink` supports only Claude Code and Codex sessions on APFS and macOS may decline incompressible files; no Windows support; compressed btrfs files are not measured, so their duplicates are never offered.
+- **Scan & report:** findings-first default view (`deadweights`), full tables (`--all`), JSON (`--json`), and shareable summary card (`--share`). Tracks folder-size growth across scans in `~/.local/state/deadweights/scans.json`.
+- **Cursor / Grok Build double-storage check:** opens `state.vscdb` and Grok Build `session.sqlite` read-only for chat IDs, key names, counts, and byte lengths only (never titles or message text), classifies chats with messages vs unclear vs empty IDs, and warns before deleting `state.vscdb`.
+- **IDE extension cleanup:** checks default and `User/profiles/` `extensions.json` plus `argv.json` for VS Code, Cursor, and Windsurf (failing closed if any profile list is unreadable) to quarantine unused old versions with undo.
+- **SQLite compaction (`compact`):** reads 100-byte headers for free pages, compacts closed databases via `VACUUM INTO` on a copy, verifies integrity, schema, pragmas, row counts, and table hashes, and keeps the original in quarantine for undo.
+- **Session compression (`shrink`):** compresses idle old Claude Code and Codex `.jsonl` sessions in place on macOS APFS (`ditto --hfsCompression`), verified by full SHA-256 and real blocks freed, with undo.
+- **Duplicate local AI models (`reclaim`):** full SHA-256 verification and copy-on-write clones (APFS, btrfs, XFS) or opt-in `--hardlink` on ext4.
+- **Journaled undo, purge, and processes:** atomic swap with crash recovery, `undo`, `purge`, `history`, `ps`, and `stop <pid>`.
+
+Known limits: no Windows support yet; extension cleanup does not see `--extensions-dir`/`--user-data-dir` launch flags, Insiders, or portable installs; `compact` has been run on generated fixtures and one real VS Code workspace `state.vscdb`, not on real Cursor or Grok Build databases; `reclaim` on real model files has only been tested on generated fixtures.

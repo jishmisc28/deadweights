@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Lost data or privacy problem (private report)
+    url: https://github.com/jishmisc28/deadweights/security/advisories/new
+    about: Report potential data loss, a safety flaw, or a privacy leak privately.

@@ -1,0 +1,32 @@
+name: Missing tool or folder
+description: Ask deadweights to recognize another AI coding tool or local model store.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove private folder names or usernames from any paths you share."
+  - type: input
+    id: tool
+    attributes:
+      label: Tool or model app name
+      placeholder: "e.g., Zed AI, Roo Code, vLLM"
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Folder paths on macOS and/or Linux
+      placeholder: "~/.config/example/cache (rebuilt by app) or ~/.example/sessions (chat history)"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is stored there?
+      options:
+        - Rebuildable cache or log
+        - Chat history or database (never delete)
+        - Local model weights
+        - Not sure
+    validations:
+      required: true

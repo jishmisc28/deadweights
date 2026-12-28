@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="1920" height="600" role="img" aria-label="How deadweights works: your computer to deadweights scan to the report to you choose, ending in undo or purge so space returns">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <style>
+      .bg { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .card-accent { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; }
+      .card-good { fill: #ecfdf5; stroke: #059669; stroke-width: 2; }
+      .card-warn { fill: #fffbeb; stroke: #d97706; stroke-width: 2; }
+      .title { font: 700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .sub { font: 400 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #475569; }
+      .line { stroke: #475569; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="4" y="4" width="952" height="292" rx="16" class="bg"/>
+
+  <!-- 1. Your computer -->
+  <rect x="24" y="88" width="166" height="124" rx="12" class="card"/>
+  <text x="107" y="126" text-anchor="middle" class="title">Your computer</text>
+  <text x="107" y="152" text-anchor="middle" class="sub">AI coding agents</text>
+  <text x="107" y="172" text-anchor="middle" class="sub">editors &amp; extensions</text>
+  <text x="107" y="192" text-anchor="middle" class="sub">local AI models</text>
+
+  <path d="M 190 150 L 222 150" class="line"/>
+
+  <!-- 2. deadweights scan -->
+  <rect x="226" y="88" width="174" height="124" rx="12" class="card-accent"/>
+  <text x="313" y="126" text-anchor="middle" class="title">deadweights scan</text>
+  <text x="313" y="152" text-anchor="middle" class="sub">reads sizes &amp; metadata</text>
+  <text x="313" y="172" text-anchor="middle" class="sub">changes none of</text>
+  <text x="313" y="192" text-anchor="middle" class="sub">your files</text>
+
+  <path d="M 400 150 L 432 150" class="line"/>
+
+  <!-- 3. The report -->
+  <rect x="436" y="88" width="166" height="124" rx="12" class="card"/>
+  <text x="519" y="126" text-anchor="middle" class="title">The report</text>
+  <text x="519" y="152" text-anchor="middle" class="sub">what is big</text>
+  <text x="519" y="172" text-anchor="middle" class="sub">what is safe to clear</text>
+  <text x="519" y="192" text-anchor="middle" class="sub">what to leave alone</text>
+
+  <path d="M 602 150 L 634 150" class="line"/>
+
+  <!-- 4. You choose -->
+  <rect x="638" y="108" width="118" height="84" rx="12" class="card"/>
+  <text x="697" y="146" text-anchor="middle" class="title">You choose</text>
+  <text x="697" y="168" text-anchor="middle" class="sub">reclaim / shrink</text>
+
+  <!-- Branch to two ends -->
+  <path d="M 756 132 L 792 84" class="line"/>
+  <path d="M 756 168 L 792 216" class="line"/>
+
+  <!-- 5a. undo -->
+  <rect x="796" y="36" width="142" height="92" rx="12" class="card-good"/>
+  <text x="867" y="72" text-anchor="middle" class="title">undo</text>
+  <text x="867" y="96" text-anchor="middle" class="sub">puts everything</text>
+  <text x="867" y="114" text-anchor="middle" class="sub">back as it was</text>
+
+  <!-- 5b. purge -->
+  <rect x="796" y="172" width="142" height="92" rx="12" class="card-warn"/>
+  <text x="867" y="208" text-anchor="middle" class="title">purge</text>
+  <text x="867" y="232" text-anchor="middle" class="sub">space returns</text>
+  <text x="867" y="250" text-anchor="middle" class="sub">(cannot be undone)</text>
+</svg>

@@ -8,8 +8,23 @@ export function style(stream = process.stdout) {
 const cut = (s, n) => { const t = clean(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t.padEnd(n); };
 /** Keeps both ends of a path, which are the parts that tell copies apart. */
 const fit = (t, room) => (t.length <= room ? t : `${t.slice(0, Math.ceil(room / 2) - 1)}…${t.slice(-Math.floor(room / 2))}`);
-export const width = () => Math.max(60, process.stdout.columns || Infinity);
+export const width = () => Math.max(60, process.stdout.columns || 100);
 export const shown = (p, used) => fit(brief(p), width() - used);
+/** Wraps plain text at spaces so terminal output never splits a word across lines. */
+export function wrap(text, maxWidth, indent = '            ') {
+  const words = clean(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return [''];
+  const room = Math.max(24, maxWidth);
+  const lines = [];
+  let line = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i];
+    if (line.length + 1 + w.length <= room) line += ` ${w}`;
+    else { lines.push(line); line = w; }
+  }
+  lines.push(line);
+  return lines.map((l, idx) => (idx === 0 ? l : `${indent}${l}`));
+}
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const size = (n) => human(n).padStart(8);
 export const age = (ms, now = Date.now()) => {
@@ -32,33 +47,33 @@ export function buildFindings(r) {
     const fewer = ds.bubbleCompare?.fewerInNew || 0;
     const onlyParts = [];
     if (onlyMsg > 0) onlyParts.push(`${plural(onlyMsg, 'chat')} with messages`);
-    if (onlyUnc > 0) onlyParts.push(`${onlyUnc} unclear`);
+    if (onlyUnc > 0) onlyParts.push(`${onlyUnc} more that may hold messages`);
     const onlySummary = onlyParts.join(' and ');
 
     if (ds.state === 'unfinished') {
       list.push({
         bytes: Math.max(ds.cursorAlloc, ds.grokAlloc),
-        headline: `Cursor / Grok Build: migration looks unfinished (${ds.emptyInNew} empty new DB${ds.emptyInNew === 1 ? '' : 's'}${onlySummary ? `, ${onlySummary} only in state.vscdb` : ''})`,
-        safety: 'Do not delete state.vscdb. Your chats exist only in the old file. No safe vendor fix yet.',
+        headline: `Cursor / Grok Build: migration looks unfinished (${ds.emptyInNew} empty new file${ds.emptyInNew === 1 ? '' : 's'}${onlySummary ? `, ${onlySummary} only in state.vscdb` : ''})`,
+        safety: 'Do not delete state.vscdb. Your chats exist only in the old file. Cursor does not have a safe fix yet.',
         next: 'deadweights --all',
         kind: 'warning',
       });
     } else if (ds.inBoth.withMessages + ds.inBoth.unclear > 0) {
       const sizeStr = ds.duplicateKvBytes > 0
-        ? `${human(ds.duplicateKvBytes)} blobs with same key and size`
+        ? `${human(ds.duplicateKvBytes)} of matching data in both copies`
         : `${human(ds.duplicateSessionBytes)} in overlapping session files`;
       const sharedLabel = bothMsg > 0
-        ? `${plural(bothMsg, 'chat')} with messages${bothUnc > 0 ? ` (+${bothUnc} unclear)` : ''}`
-        : `${plural(bothUnc, 'unclear session')}`;
+        ? `${plural(bothMsg, 'chat')} with messages${bothUnc > 0 ? ` (plus ${bothUnc} more that may hold messages)` : ''}`
+        : `${plural(bothUnc, 'session')} that may hold messages`;
       const safetyBits = [];
       if (onlySummary) safetyBits.push(`Do not delete state.vscdb (${onlySummary} exist only there)`);
-      else safetyBits.push('Do not delete state.vscdb (holds settings and metadata)');
-      if (fewer > 0) safetyBits.push(`${plural(fewer, 'shared chat')} ha${fewer === 1 ? 's' : 've'} fewer messages in the new store`);
-      if (ds.unverifiedInNew?.total > 0) safetyBits.push(`${ds.unverifiedInNew.total} new session DB(s) could not be read`);
-      safetyBits.push('No safe vendor fix for the double copy yet.');
+      else safetyBits.push('Do not delete state.vscdb (it still holds settings and metadata)');
+      if (fewer > 0) safetyBits.push(`${plural(fewer, 'shared chat')} ha${fewer === 1 ? 's' : 've'} fewer messages in the new copy`);
+      if (ds.unverifiedInNew?.total > 0) safetyBits.push(`${ds.unverifiedInNew.total} new session file(s) could not be read`);
+      safetyBits.push('Cursor does not have a safe way to remove the extra copy yet.');
       list.push({
         bytes: ds.duplicateSessionBytes > 0 ? ds.duplicateSessionBytes : ds.duplicateKvBytes,
-        headline: `Cursor / Grok Build: ${sharedLabel} in both stores (${sizeStr})`,
+        headline: `Cursor / Grok Build: ${sharedLabel} in both places (${sizeStr})`,
         safety: safetyBits.join('. '),
         next: 'keep state.vscdb (run `deadweights --all` for details)',
         kind: 'warning',
@@ -66,28 +81,43 @@ export function buildFindings(r) {
     }
   }
 
-  // 2. Superseded IDE extension versions (verified across all profiles).
+  // 2. Old IDE extension versions (verified across all profiles).
   for (const a of r.agents) {
     if (a.kind !== 'superseded') continue;
+    const countMatch = a.what.match(/\((\d+) old\)/);
+    const plainWhat = countMatch ? `old extension versions (${countMatch[1]} unused)` : 'old extension versions';
     list.push({
       bytes: a.allocated,
-      headline: `${a.tool}: ${a.what} (not used by any profile)`,
+      headline: `${a.tool}: ${plainWhat}`,
       safety: a.blocked
-        ? `${a.blocked}. Quit ${a.tool} first, then quarantine with byte-exact undo (space returns after purge).`
-        : 'Safe to quarantine with byte-exact undo. Space returns after `deadweights purge <id>`.',
+        ? `${a.blocked}. Quit ${a.tool} first, then move to quarantine with undo (space returns after purge).`
+        : 'Safe to move to quarantine with undo. Space returns after `deadweights purge <id>`.',
       next: a.blocked ? `quit ${a.tool}, then run \`deadweights reclaim\`` : 'deadweights reclaim',
       kind: 'reclaim',
     });
   }
 
-  // 3. Duplicate local AI models.
+  // 3. Duplicate local AI models (both ready-to-reclaim and held-back on non-clone volumes like ext4).
+  const verifiedCopies = (r.duplicates || []).filter((d) => d.status === 'verified').flatMap((d) => d.copies);
+  const hardlinkReady = verifiedCopies.some((c) => !c.skip && c.method === 'hardlink');
+  const heldBackBytes = verifiedCopies.filter((c) => c.skip && c.hardlinkFrees > 0).reduce((n, c) => n + c.hardlinkFrees, 0);
   if (rc.duplicates > 0) {
     list.push({
       bytes: rc.duplicates,
-      headline: `Duplicate local AI models verified by full SHA-256`,
-      safety: 'Safe to replace with copy-on-write clones; every app keeps its own path, with undo.',
-      next: 'deadweights reclaim',
+      headline: 'Duplicate local AI models (verified byte for byte)',
+      safety: hardlinkReady
+        ? 'Uses hard links on this disk. Editing either path changes both, and undo will not separate them.'
+        : 'Safe to share one copy on disk; every app keeps its own path, and you can undo it.',
+      next: hardlinkReady ? 'deadweights reclaim --hardlink' : 'deadweights reclaim',
       kind: 'reclaim',
+    });
+  } else if (heldBackBytes > 0) {
+    list.push({
+      bytes: heldBackBytes,
+      headline: 'Duplicate local AI models (held back on this disk)',
+      safety: 'This disk cannot clone files, so duplicates are held back. A hard link ties both paths into one file and cannot be undone.',
+      next: 'deadweights reclaim --hardlink',
+      kind: 'warning',
     });
   }
 
@@ -109,7 +139,7 @@ export function buildFindings(r) {
     list.push({
       bytes: otherReclaim,
       headline: 'Idle caches, logs or unfinished downloads',
-      safety: 'Moved to quarantine with byte-exact undo. Space returns after `deadweights purge <id>`.',
+      safety: 'Moved to quarantine with undo. Space returns after `deadweights purge <id>`.',
       next: 'deadweights reclaim',
       kind: 'reclaim',
     });
@@ -160,13 +190,18 @@ export function render(r, { all = false } = {}) {
   o.push('', `${s.bold('deadweights')} ${s.dim(`${r.version} · read-only scan · ${(r.tookMs / 1000).toFixed(1)}s`)}`);
 
   if (!all) {
+    const colRoom = width() - 12;
     if (findings.length) {
       head('Top findings', 'largest first; run `deadweights --all` for full tables');
       for (const f of findings.slice(0, 3)) {
         const badge = f.kind === 'warning' ? s.yellow(size(f.bytes)) : f.kind === 'reclaim' ? s.green(size(f.bytes)) : s.cyan(size(f.bytes));
-        o.push(`  ${badge}  ${s.bold(clean(f.headline))}`);
-        o.push(`            ${clean(f.safety)}`);
-        o.push(`            ${s.dim('Next:')} ${clean(f.next)}`);
+        const headLines = wrap(f.headline, colRoom, '            ');
+        o.push(`  ${badge}  ${s.bold(headLines[0])}`);
+        for (const extra of headLines.slice(1)) o.push(s.bold(extra));
+        for (const line of wrap(f.safety, colRoom, '            ')) o.push(line.startsWith('            ') ? line : `            ${line}`);
+        const nextLines = wrap(f.next, colRoom - 6, '                  ');
+        o.push(`            ${s.dim('Next:')} ${nextLines[0]}`);
+        for (const extra of nextLines.slice(1)) o.push(extra);
         o.push('');
       }
     } else if (t.agentAllocated === 0 && t.allocated === 0) {

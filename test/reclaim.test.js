@@ -533,7 +533,8 @@ test('Grok Build folders beside Cursor are scanned, and --share prints totals on
   assert.equal(shareJson.models, r.totals.allocated);
   assert.equal(shareJson.total, r.totals.agentAllocated + r.totals.allocated);
   const share = run(home, ['--share']).stdout;
-  assert.match(share, /^AI on my Mac: .* · agents .* · models .*\n/);
+  const sharePrefix = process.platform === 'darwin' ? /^AI on my Mac: .* · agents .* · models .*\n/ : /^AI on this machine: .* · agents .* · models .*\n/;
+  assert.match(share, sharePrefix);
   assert.match(share, /npx deadweights\n$/);
   assert.ok(!share.includes(home) && !share.includes('~/') && !share.includes('secret-project'));
 

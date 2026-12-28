@@ -2,8 +2,8 @@
 
 There is no build step and nothing to install.
 
-```
-npm test                              # hard links are tested on ext4
+```bash
+npm test                              # full test suite in temporary folders
 DW_TEST_DIR=/mnt/btrfs npm test       # clones need btrfs, XFS or APFS
 node test/fuzz.js 200                 # random round trips
 sudo test/hostile.sh                  # full disk, racing writer (Linux)
@@ -20,5 +20,5 @@ Rules that do not bend:
 
 1. Never develop or test against real files. Use the fixture.
 2. Never claim a duplicate without a full hash, or a saving the filesystem did not confirm.
-3. Never open, print or store agent files or command lines.
+3. Keep the scan read-only on user data: only Cursor `state.vscdb`, Grok Build `session.sqlite`, and IDE extension profile lists (`extensions.json`, `storage.json`, `argv.json`) may be opened read-only for IDs, key names, counts, and sizes (`compact` also reads 100-byte SQLite headers). Never read chat titles, message text, or credentials, and never print or store command lines.
 4. No runtime dependencies.

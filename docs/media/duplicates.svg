@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="1920" height="640" role="img" aria-label="Duplicate models before and after reclaim: three apps holding three separate copies of the same model file on disk become three separate paths sharing one copy on disk">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <style>
+      .bg { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .app { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 1.2; }
+      .copy { fill: #fee2e2; stroke: #dc2626; stroke-width: 1.5; }
+      .shared { fill: #dcfce7; stroke: #16a34a; stroke-width: 2; }
+      .h { font: 700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .t { font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .sub { font: 400 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #475569; }
+      .bad { font: 700 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #b91c1c; }
+      .good { font: 700 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #15803d; }
+      .line { stroke: #475569; stroke-width: 1.8; fill: none; marker-end: url(#arrow); }
+      .bigline { stroke: #2563eb; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="4" y="4" width="952" height="312" rx="16" class="bg"/>
+
+  <!-- Left panel: Before -->
+  <rect x="24" y="24" width="400" height="272" rx="12" class="panel"/>
+  <text x="44" y="54" class="h">Before: three separate copies on disk</text>
+  <text x="44" y="74" class="bad">12 GB used for one 4 GB model</text>
+
+  <rect x="44" y="96" width="128" height="44" rx="8" class="app"/>
+  <text x="108" y="123" text-anchor="middle" class="t">Ollama</text>
+  <path d="M 172 118 L 236 118" class="line"/>
+  <rect x="242" y="96" width="160" height="44" rx="8" class="copy"/>
+  <text x="322" y="123" text-anchor="middle" class="t">Model copy 1 (4 GB)</text>
+
+  <rect x="44" y="156" width="128" height="44" rx="8" class="app"/>
+  <text x="108" y="183" text-anchor="middle" class="t">LM Studio</text>
+  <path d="M 172 178 L 236 178" class="line"/>
+  <rect x="242" y="156" width="160" height="44" rx="8" class="copy"/>
+  <text x="322" y="183" text-anchor="middle" class="t">Model copy 2 (4 GB)</text>
+
+  <rect x="44" y="216" width="128" height="44" rx="8" class="app"/>
+  <text x="108" y="243" text-anchor="middle" class="t">Hugging Face</text>
+  <path d="M 172 238 L 236 238" class="line"/>
+  <rect x="242" y="216" width="160" height="44" rx="8" class="copy"/>
+  <text x="322" y="243" text-anchor="middle" class="t">Model copy 3 (4 GB)</text>
+
+  <!-- Center arrow -->
+  <path d="M 434 160 L 522 160" class="bigline"/>
+  <text x="478" y="144" text-anchor="middle" class="t">reclaim</text>
+  <text x="478" y="180" text-anchor="middle" class="sub">full SHA-256</text>
+
+  <!-- Right panel: After -->
+  <rect x="536" y="24" width="400" height="272" rx="12" class="panel"/>
+  <text x="556" y="54" class="h">After: same paths, one copy on disk</text>
+  <text x="556" y="74" class="good">4 GB used (8 GB freed, undoable on APFS/btrfs/XFS)</text>
+
+  <rect x="556" y="96" width="128" height="44" rx="8" class="app"/>
+  <text x="620" y="123" text-anchor="middle" class="t">Ollama</text>
+
+  <rect x="556" y="156" width="128" height="44" rx="8" class="app"/>
+  <text x="620" y="183" text-anchor="middle" class="t">LM Studio</text>
+
+  <rect x="556" y="216" width="128" height="44" rx="8" class="app"/>
+  <text x="620" y="243" text-anchor="middle" class="t">Hugging Face</text>
+
+  <path d="M 684 118 L 748 168" class="line"/>
+  <path d="M 684 178 L 748 178" class="line"/>
+  <path d="M 684 238 L 748 188" class="line"/>
+
+  <rect x="754" y="138" width="162" height="80" rx="10" class="shared"/>
+  <text x="835" y="172" text-anchor="middle" class="t">One shared copy</text>
+  <text x="835" y="194" text-anchor="middle" class="sub">4 GB on disk</text>
+</svg>

@@ -1,0 +1,28 @@
+name: Wrong result or failure
+description: Report a wrong size, false finding, crash, or failed undo.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove private folder names, usernames, and project names before pasting output. For lost data or a privacy issue, use the private security advisory link instead."
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      placeholder: "npx github:jishmisc28/deadweights --all"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you saw vs. what you expected
+      placeholder: "Describe the wrong number, warning, or error."
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: System details
+      placeholder: "OS (macOS / Linux distro), filesystem (APFS / ext4 / btrfs), Node version (node -v)"
+    validations:
+      required: true

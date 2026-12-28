@@ -440,17 +440,18 @@ export async function main(argv) {
   switch (cmd) {
     case 'scan': {
       if (v.share) {
-        const r = await scan({ ...scanOptions(v), processes: false, recordGrowth: false });
+        const r = await scan({ ...scanOptions(v), recordGrowth: false });
         const agents = r.totals.agentAllocated;
         const models = r.totals.allocated;
         const total = agents + models;
         const top = buildFindings(r)[0] ?? null;
-        const topFinding = top ? `${human(top.bytes)} — ${clean(top.headline)}` : null;
+        const topFinding = top ? `${human(top.bytes)} - ${clean(top.headline)}` : null;
+        const hostLabel = process.platform === 'darwin' ? 'AI on my Mac' : 'AI on this machine';
         if (v.json) print(JSON.stringify({ total, agents, models, topFinding }));
         else {
-          print(`AI on my Mac: ${human(total)} · agents ${human(agents)} · models ${human(models)}`);
+          print(`${hostLabel}: ${human(total)} · agents ${human(agents)} · models ${human(models)}`);
           if (topFinding) print(`Top finding: ${topFinding}`);
-          print('npx deadweights');
+          print('npx github:jishmisc28/deadweights');
         }
         return EXIT.ok;
       }

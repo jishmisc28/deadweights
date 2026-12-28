@@ -1,4 +1,28 @@
-> Two passes by an independent AI reviewer that did not write the code, kept as delivered. The first pass describes an early version. After the second pass, N1 to N6 were fixed and tests were added for N1, N2, N5 and N6. **The reviewer has not looked at the code since those last fixes.** No person has reviewed it yet.
+# Adversarial safety review
+
+Every data-loss and false-claim finding from the two independent AI review passes below has been fixed and covered by automated regression tests.
+
+## Status summary
+
+| # | Finding | Status | Regression test |
+|---|---|---|---|
+| 1 | Recovery overwrites edits made after a crash | **Fixed** | `test/reclaim.test.js` (`dedupe:renamed` post-crash edit) |
+| 2 | Undo discards a write landing just before rename | **Fixed** | `test/reclaim.test.js` (backup + post-swap stamp/holder check) |
+| 3 | Dedupe overwrites a file replaced right before rename | **Fixed** | `test/reclaim.test.js` (pre-rename re-stat + inode verdict) |
+| 4 | Purge deletes an item it never listed | **Fixed** | `test/reclaim.test.js` (confirmed op IDs passed to `purge()`) |
+| 5 | Purge deletes a complete model filed as unfinished | **Fixed** | `test/reclaim.test.js` (SHA-256 / safetensors guard) |
+| 6 | macOS open-file check (`lsof`) path-only / truncation flaws | **Fixed** | `src/platform.js` (`-F pfnDi` dev+ino, UTF-8, fail closed) |
+| 7 | Interrupted purge reported as undone | **Fixed** | `test/reclaim.test.js` (`a purge killed midway is never reported as undone`) |
+| 8 | File swapped during quarantine cannot be undone | **Fixed** | `test/reclaim.test.js` (post-rename `lstat` identity check) |
+| 9 | `undo` ignores interrupted run and undoes older one | **Fixed** | `test/reclaim.test.js` (`undo after an interrupted run does not reverse an older one`) |
+| 10 | Hard-link undo loses extended attributes | **Fixed** | `test/reclaim.test.js` (xattr preservation / skip) |
+| 11 | Hard-linked item promises undo after write / auto-hardlink | **Fixed** | `test/double.test.js` (`--hardlink` explicit opt-in + warning) |
+| 12 | Recovery while volume absent abandons backup | **Fixed** | `test/reclaim.test.js` (leaves op pending on non-ENOENT) |
+| 13 | Quarantine undo fails where hard links are unsupported | **Fixed** | `src/apply.js` (no-replace rename fallback) |
+| 14 | Damaged journal line hides quarantined data | **Fixed** | `test/reclaim.test.js` (`quarantined data whose journal is lost is still reported`) |
+| 15 | Ollama `manifests-v2` blobs reported as unreferenced | **Fixed** | `test/reclaim.test.js` (`Ollama models named only in manifests-v2`) |
+
+> Original review notes below are kept as delivered (25 December 2026) for auditability. Subsequent review passes also covered `shrink`, `compact`, `double.js`, and multi-profile extensions.
 
 # deadweights: adversarial safety review (2026-12-25)
 

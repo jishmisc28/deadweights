@@ -37,7 +37,7 @@ export function planCopy(keeper, f, priv, { hardlink = false } = {}) {
   if (priv == null) return { skip: 'its unshared size could not be measured' };
   if (priv < 65536) return { skip: 'already shares its disk blocks' };
   if (v.cow) return { method: 'clone', frees: priv };
-  if (!hardlink) return { skip: `${v.type} cannot clone files; allow a hard link with --hardlink` };
+  if (!hardlink) return { skip: `${v.type} cannot clone files; allow a hard link with --hardlink`, hardlinkFrees: priv };
   if (f.uid !== keeper.uid || f.gid !== keeper.gid || f.mode !== keeper.mode) return { skip: 'has a different owner or permissions from the copy that stays, which a hard link cannot keep' };
   return { method: 'hardlink', frees: priv };
 }
