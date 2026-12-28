@@ -43,13 +43,13 @@ export function buildFindings(r) {
         next: 'deadweights --all',
         kind: 'warning',
       });
-    } else if (ds.inBoth.total > 0) {
+    } else if (ds.inBoth.withMessages + ds.inBoth.unclear > 0) {
       const sizeStr = ds.duplicateKvBytes > 0
         ? `${human(ds.duplicateKvBytes)} blobs with same key and size`
         : `${human(ds.duplicateSessionBytes)} in overlapping session files`;
       const sharedLabel = bothMsg > 0
         ? `${plural(bothMsg, 'chat')} with messages${bothUnc > 0 ? ` (+${bothUnc} unclear)` : ''}`
-        : `${ds.inBoth.total} unclear session${ds.inBoth.total === 1 ? '' : 's'}`;
+        : `${plural(bothUnc, 'unclear session')}`;
       const safetyBits = [];
       if (onlySummary) safetyBits.push(`Do not delete state.vscdb (${onlySummary} exist only there)`);
       else safetyBits.push('Do not delete state.vscdb (holds settings and metadata)');

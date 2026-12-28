@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { run, snapshot, tempHome, useHome } from './helpers.js';
 import { detectDoubleStorage } from '../src/double.js';
 import { sqliteBin } from '../src/compact.js';
@@ -420,7 +420,7 @@ test('double storage classification: empty draft, header without body, subagent,
   assert.match(out, /1 shared chat has fewer messages in the new store/);
 });
 
-test('read-only scan leaves no new -wal or -shm files beside Cursor or Grok DBs (including with non-empty -wal)', (t) => {
+test('read-only scan leaves no new -wal or -shm files beside Cursor or Grok DBs (including with non-empty -wal)', async (t) => {
   const home = tempHome();
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const cursorDbPath = makeCursorDb(home, ['c1'], ['k1']);
@@ -438,21 +438,35 @@ test('read-only scan leaves no new -wal or -shm files beside Cursor or Grok DBs 
   assert.equal(fs.existsSync(`${grokDbPath}-wal`), false, 'no -wal created beside session.sqlite');
   assert.equal(fs.existsSync(`${grokDbPath}-shm`), false, 'no -shm created beside session.sqlite');
 
-  // Case 2: WAL mode with an active non-empty -wal file (and no -shm)
-  sql(cursorDbPath, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; INSERT INTO cursorDiskKV VALUES ('bubbleId:c2:b1', '{}');");
-  // Remove -shm if sqlite3 created one during write so we test whether read-only scan creates -shm or alters -wal
+  // Case 2: WAL mode with a real non-empty -wal file (writer connection held open so SQLite does not checkpoint on exit)
   const walPath = `${cursorDbPath}-wal`;
   const shmPath = `${cursorDbPath}-shm`;
-  if (!fs.existsSync(walPath) || fs.statSync(walPath).size === 0) {
-    // Write a separate uncheckpointed WAL frame via a single connection
-    sql(cursorDbPath, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; INSERT INTO cursorDiskKV VALUES ('bubbleId:c3:b1', zeroblob(4096));");
+  const writer = spawn(sqliteBin(), ['-batch', cursorDbPath], { stdio: ['pipe', 'pipe', 'pipe'] });
+  try {
+    await new Promise((resolve, reject) => {
+      let out = '';
+      writer.stdout.on('data', (chunk) => {
+        out += chunk.toString();
+        if (out.includes('WAL_READY')) resolve();
+      });
+      writer.on('error', reject);
+      writer.on('exit', (code) => reject(new Error(`writer exited early: ${code}`)));
+      writer.stdin.write("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; INSERT INTO cursorDiskKV VALUES ('bubbleId:c2:b1', zeroblob(8192)); SELECT 'WAL_READY';\n");
+    });
+    assert.equal(fs.existsSync(walPath), true, 'fixture must actually have a -wal file');
+    const walBefore = fs.statSync(walPath).size;
+    assert.ok(walBefore > 0, `fixture -wal must be non-empty (got ${walBefore})`);
+    const filesBefore = fs.readdirSync(path.dirname(cursorDbPath)).sort();
+    const grokFilesBefore = fs.readdirSync(path.dirname(grokDbPath)).sort();
+
+    const d2 = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects') });
+    assert.equal(d2.status, 'verified');
+    assert.equal(d2.oldChats.withMessages, 2, 'read-only scan must see uncommitted-to-main WAL row c2');
+    assert.deepEqual(fs.readdirSync(path.dirname(cursorDbPath)).sort(), filesBefore, 'no new files beside state.vscdb');
+    assert.deepEqual(fs.readdirSync(path.dirname(grokDbPath)).sort(), grokFilesBefore, 'no new files beside session.sqlite');
+    assert.equal(fs.statSync(walPath).size, walBefore, 'WAL size unchanged after read-only scan');
+  } finally {
+    writer.stdin.end();
+    writer.kill('SIGTERM');
   }
-  const hadWal = fs.existsSync(walPath);
-  const walBefore = hadWal ? fs.statSync(walPath).size : 0;
-  const shmBefore = fs.existsSync(shmPath);
-  const d2 = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects') });
-  assert.equal(d2.status, 'verified');
-  assert.equal(fs.existsSync(walPath), hadWal, 'WAL presence unchanged after read-only scan');
-  if (hadWal) assert.equal(fs.statSync(walPath).size, walBefore, 'WAL size unchanged after read-only scan');
-  assert.equal(fs.existsSync(shmPath), shmBefore, 'SHM presence unchanged after read-only scan');
 });
