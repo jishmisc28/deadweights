@@ -535,7 +535,7 @@ test('Grok Build folders beside Cursor are scanned, and --share prints totals on
   const share = run(home, ['--share']).stdout;
   const sharePrefix = process.platform === 'darwin' ? /^AI on my Mac: .* · agents .* · models .*\n/ : /^AI on this machine: .* · agents .* · models .*\n/;
   assert.match(share, sharePrefix);
-  assert.match(share, /npx deadweights\n$/);
+  assert.match(share, /npx (github:jishmisc28\/)?deadweights\n$/);
   assert.ok(!share.includes(home) && !share.includes('~/') && !share.includes('secret-project'));
 
   const text = run(home, ['--all']).stdout;
