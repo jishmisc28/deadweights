@@ -1,28 +1,41 @@
 # Adversarial safety review
 
-Every data-loss and false-claim finding from the two independent AI review passes below has been fixed and covered by automated regression tests.
+> Two passes by an independent AI reviewer that did not write the code, kept as delivered below. **No person has reviewed the code yet.** The status table summarizes all 30 findings (1 to 24 from pass 1, N1 to N6 from pass 2), what was fixed vs. accepted, and which ones have automated regression tests.
 
-## Status summary
+## Status summary (all 30 findings)
 
 | # | Finding | Status | Regression test |
 |---|---|---|---|
-| 1 | Recovery overwrites edits made after a crash | **Fixed** | `test/reclaim.test.js` (`dedupe:renamed` post-crash edit) |
-| 2 | Undo discards a write landing just before rename | **Fixed** | `test/reclaim.test.js` (backup + post-swap stamp/holder check) |
-| 3 | Dedupe overwrites a file replaced right before rename | **Fixed** | `test/reclaim.test.js` (pre-rename re-stat + inode verdict) |
-| 4 | Purge deletes an item it never listed | **Fixed** | `test/reclaim.test.js` (confirmed op IDs passed to `purge()`) |
-| 5 | Purge deletes a complete model filed as unfinished | **Fixed** | `test/reclaim.test.js` (SHA-256 / safetensors guard) |
-| 6 | macOS open-file check (`lsof`) path-only / truncation flaws | **Fixed** | `src/platform.js` (`-F pfnDi` dev+ino, UTF-8, fail closed) |
-| 7 | Interrupted purge reported as undone | **Fixed** | `test/reclaim.test.js` (`a purge killed midway is never reported as undone`) |
-| 8 | File swapped during quarantine cannot be undone | **Fixed** | `test/reclaim.test.js` (post-rename `lstat` identity check) |
-| 9 | `undo` ignores interrupted run and undoes older one | **Fixed** | `test/reclaim.test.js` (`undo after an interrupted run does not reverse an older one`) |
-| 10 | Hard-link undo loses extended attributes | **Fixed** | `test/reclaim.test.js` (xattr preservation / skip) |
-| 11 | Hard-linked item promises undo after write / auto-hardlink | **Fixed** | `test/double.test.js` (`--hardlink` explicit opt-in + warning) |
-| 12 | Recovery while volume absent abandons backup | **Fixed** | `test/reclaim.test.js` (leaves op pending on non-ENOENT) |
-| 13 | Quarantine undo fails where hard links are unsupported | **Fixed** | `src/apply.js` (no-replace rename fallback) |
-| 14 | Damaged journal line hides quarantined data | **Fixed** | `test/reclaim.test.js` (`quarantined data whose journal is lost is still reported`) |
-| 15 | Ollama `manifests-v2` blobs reported as unreferenced | **Fixed** | `test/reclaim.test.js` (`Ollama models named only in manifests-v2`) |
-
-> Original review notes below are kept as delivered (25 December 2026) for auditability. Subsequent review passes also covered `shrink`, `compact`, `double.js`, and multi-profile extensions.
+| 1 | Recovery overwrites edits made after a crash | Fixed | `test/reclaim.test.js` (`an edit made after a crash and before recovery is kept`) |
+| 2 | Undo discards a write landing just before rename | Fixed | `test/reclaim.test.js` (`files edited after the reclaim keep the edit when undone`) |
+| 3 | Dedupe overwrites a file replaced right before rename | Partly fixed (check-to-rename microsecond race accepted; earlier replacement fixed in N3) | `test/reclaim.test.js` (`a file put in place while the new copy is verified is kept with nothing left behind`) |
+| 4 | Purge deletes an item it never listed | Fixed | No dedicated test (verified in pass 2 reproduction) |
+| 5 | Purge deletes a complete model filed as unfinished | Fixed | `test/reclaim.test.js` (`an unfinished download that is really a whole model is not purged`) |
+| 6 | macOS open-file check (`lsof`) path-only / truncation flaws | Fixed (verified on macOS APFS in `scripts/validate-mac.sh`) | `test/reclaim.test.js` (`a file held open by another program is left alone`) |
+| 7 | Interrupted purge reported as undone | Fixed | `test/reclaim.test.js` (`a purge killed midway is never reported as undone`) |
+| 8 | File swapped during quarantine cannot be undone | Fixed | No dedicated test (verified in pass 2 reproduction) |
+| 9 | `undo` ignores interrupted run and undoes older one | Fixed (completed in N5) | `test/reclaim.test.js` (`undo after an interrupted run does not reverse an older one`) |
+| 10 | Hard-link undo loses extended attributes | Fixed | `test/reclaim.test.js` (`apply then undo restores contents, modes, owners, times and links`) |
+| 11 | Hard-linked item promises undo after write / auto-hardlink | Fixed | `test/double.test.js` (`first screen handles non-clone volumes, --hardlink wording...`) |
+| 12 | Recovery while volume absent abandons backup | Fixed | No dedicated test (verified in pass 2 reproduction) |
+| 13 | Quarantine undo fails where hard links are unsupported | Fixed | No dedicated test (verified in pass 2 reproduction via EPERM injection) |
+| 14 | Damaged journal line hides quarantined data | Fixed | `test/reclaim.test.js` (`a damaged journal line is ignored, never acted on`; `quarantined data whose journal is lost is still reported`) |
+| 15 | Ollama `manifests-v2` blobs reported as unreferenced | Fixed (completed in N6) | `test/reclaim.test.js` (`Ollama models named only in manifests-v2, through links and lists, count as installed`) |
+| 16 | "Unused for 14 days" mtime check and running `npx` MCP servers | Fixed | `test/reclaim.test.js` (`the npx cache of a running server is not offered`) |
+| 17 | Agent caches offered when process list unavailable; interpreter flags | Fixed | `test/unit.test.js` (`interpreter options do not hide an agent`) |
+| 18 | `.aria2` alone, shared quarantine size message, XFS without reflink | `.aria2` & size message fixed; XFS without reflink accepted | `test/reclaim.test.js` (`an aria2 download in progress is one unfinished item, model file included`); no dedicated test for size message/XFS |
+| 19 | Two writers can hold the lock (stale-lock rename race) | Fixed | `test/reclaim.test.js` (`a second writer is refused while one is running, and a dead lock is taken over`) |
+| 20 | Empty lock file blocks tool ("pid 0") | Fixed | No dedicated test (verified in pass 2 reproduction) |
+| 21 | Normal user cannot see files held open by root or another user | Accepted (documented limitation; warns user) | No dedicated test |
+| 22 | Running once as root with user's `HOME` breaks later runs | Fixed | No dedicated test (verified in pass 2 reproduction) |
+| 23 | Two `DEADWEIGHTS_HOME` folders do not exclude each other | Accepted (tmp unlinked after rename) | No dedicated test |
+| 24 | LM Studio `settings.json` non-string `downloadsFolder` crashes scan | Fixed | No dedicated test (verified in pass 2 reproduction) |
+| N1 | Interrupted hard-link undo replaces restored file with edited keeper | Fixed | `test/reclaim.test.js` (`a hard-link undo killed midway keeps the restored copy when the kept file is edited`; `...on any filesystem`) |
+| N2 | Reboot/remount changing device number breaks quarantine undo/purge | Fixed | `test/reclaim.test.js` (`undo works when the disk has a new device number after a restart`) |
+| N3 | Target replaced during verification leaves hidden `.new`/`.orig` files | Fixed | `test/reclaim.test.js` (`a file put in place while the new copy is verified is kept with nothing left behind`; `...while undo copies...`) |
+| N4 | "Both versions are kept" printed then backup deleted in narrow race | Fixed | No dedicated test (fixed by carrying first settle result on error) |
+| N5 | `undo` with no ID reverses older run after tidying interrupted run | Fixed | `test/reclaim.test.js` (`undo after an interrupted run does not reverse an older one`) |
+| N6 | Ollama manifest list children without `mediaType` not followed | Fixed | `test/reclaim.test.js` (`Ollama models named only in manifests-v2, through links and lists, count as installed`) |
 
 # deadweights: adversarial safety review (2026-12-25)
 

@@ -51,7 +51,7 @@
   <!-- Right panel: After -->
   <rect x="536" y="24" width="400" height="272" rx="12" class="panel"/>
   <text x="556" y="54" class="h">After: same paths, one copy on disk</text>
-  <text x="556" y="74" class="good">4 GB used (8 GB freed, undoable on APFS/btrfs/XFS)</text>
+  <text x="556" y="74" class="good">4 GB used (8 GB freed; undoable on APFS/btrfs/XFS, or on ext4 until edited)</text>
 
   <rect x="556" y="96" width="128" height="44" rx="8" class="app"/>
   <text x="620" y="123" text-anchor="middle" class="t">Ollama</text>

@@ -1,6 +1,6 @@
 {
   "name": "deadweights",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See what AI coding tools left on your disk, what is safe to clear, and what isn't.",
   "author": "Abhranshu Bagchi <jishmisc28@users.noreply.github.com>",
   "type": "module",

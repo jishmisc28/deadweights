@@ -106,7 +106,7 @@ export function buildFindings(r) {
       bytes: rc.duplicates,
       headline: 'Duplicate local AI models (verified byte for byte)',
       safety: hardlinkReady
-        ? 'Uses hard links on this disk. Editing either path changes both, and undo will not separate them.'
+        ? 'Uses hard links on this disk. Editing either path changes both; undo works until either file is edited.'
         : 'Safe to share one copy on disk; every app keeps its own path, and you can undo it.',
       next: hardlinkReady ? 'deadweights reclaim --hardlink' : 'deadweights reclaim',
       kind: 'reclaim',
@@ -115,7 +115,7 @@ export function buildFindings(r) {
     list.push({
       bytes: heldBackBytes,
       headline: 'Duplicate local AI models (held back on this disk)',
-      safety: 'This disk cannot clone files, so duplicates are held back. A hard link ties both paths into one file and cannot be undone.',
+      safety: 'This disk cannot clone files, so duplicates are held back. A hard link ties both paths into one file; undo works until either file is edited.',
       next: 'deadweights reclaim --hardlink',
       kind: 'warning',
     });

@@ -1,17 +1,17 @@
 # deadweights
 
 [![CI](https://github.com/jishmisc28/deadweights/actions/workflows/ci.yml/badge.svg)](https://github.com/jishmisc28/deadweights/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/badge/npm-pending-lightgrey.svg)](https://www.npmjs.com/package/deadweights)
+[![npm](https://img.shields.io/npm/v/deadweights.svg)](https://www.npmjs.com/package/deadweights)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/jishmisc28/deadweights/blob/main/LICENSE)
 [![Node 20+](https://img.shields.io/badge/node-20+-brightgreen.svg)](https://nodejs.org/)
 
-deadweights shows how much disk space AI coding tools and local models use on your computer, and which part is safe to clear. The scan changes none of your files, and what you clear can be undone until you purge it.
+deadweights shows how much disk space AI coding tools and local models use on your computer, and which part is safe to clear. The scan changes none of your files, and most changes can be undone until you purge or edit them.
 
 ```bash
-npx github:jishmisc28/deadweights
+npx deadweights
 ```
 
-> Not on npm yet (pending approval); the command above works today. An unrelated old npm package is called `deadweight` (without the `s`).
+> Note: an unrelated old npm package is called `deadweight` (without the `s`).
 
 ![Real scan on a Mac showing top findings and total AI storage](https://raw.githubusercontent.com/jishmisc28/deadweights/main/docs/media/first-screen.png)
 
@@ -24,20 +24,20 @@ npx github:jishmisc28/deadweights
 **1. Scan.** Changes none of your files.
 
 ```bash
-npx github:jishmisc28/deadweights
+npx deadweights
 ```
 
 **2. Choose what to clear.** Nothing is preselected.
 
 ```bash
-npx github:jishmisc28/deadweights reclaim
+npx deadweights reclaim
 ```
 
-**3. Undo or purge.** Clones, hard links, and `shrink` free space right away. Quarantined items free no space until you run `purge`. You can undo any change until you purge it; `purge` cannot be undone.
+**3. Undo or purge.** Clones, hard links, and `shrink` free space right away. Quarantined items free space only at `purge`. Undo works until `purge` (except `stop <pid>`, or edited hard links and shrunk files); `purge` cannot be undone.
 
 ```bash
-npx github:jishmisc28/deadweights undo
-npx github:jishmisc28/deadweights purge <id>
+npx deadweights undo
+npx deadweights purge <id>
 ```
 
 ![Terminal recording on a test folder: scan, reclaim duplicates, and undo](https://raw.githubusercontent.com/jishmisc28/deadweights/main/docs/media/demo.gif)
@@ -83,7 +83,7 @@ In total
 
 | What | What you can do | Can it be undone? |
 |---|---|---|
-| Duplicate local AI models | Share one copy via clone (`reclaim`) or `--hardlink` on ext4 | Yes for clones; no for hard links once edited |
+| Duplicate local AI models | Share one copy via clone (`reclaim`) or `--hardlink` on ext4 | Yes for clones; yes for hard links until either file is edited |
 | Old IDE extensions | Quarantine versions unused by any profile (`reclaim`) | Yes, until `purge` |
 | Caches, logs, partial downloads, recordings | Quarantine caches/logs idle 14 days, partials idle 24 hours, or recordings (`reclaim`) | Yes, until `purge` |
 | Closed SQLite databases | Compact a verified copy (`compact`); original stays in quarantine | Yes, until `purge` |
@@ -129,7 +129,7 @@ All options and exit codes: [docs/USAGE.md](https://github.com/jishmisc28/deadwe
 - Extension cleanup does not see `--extensions-dir` or `--user-data-dir` launch flags, Insiders, or portable installs.
 - `compact` is tested on fixtures and one real VS Code workspace `state.vscdb`, not real Cursor or Grok Build databases.
 - `reclaim` on real model files and newer Mac model stores (oMLX, MTPLX, mlx-serve, ModelScope) is fixture-tested only.
-- On ext4, deduplicating requires `--hardlink`, which ties both paths into one file and cannot be undone once edited.
+- On ext4, deduplicating requires `--hardlink`, which ties both paths into one file; undo works until either file is edited.
 - Built with AI assistance; see [docs/testing.md](https://github.com/jishmisc28/deadweights/blob/main/docs/testing.md) and [docs/safety-review.md](https://github.com/jishmisc28/deadweights/blob/main/docs/safety-review.md).
 
 ## Get help or report a problem

@@ -451,7 +451,7 @@ export async function main(argv) {
         else {
           print(`${hostLabel}: ${human(total)} · agents ${human(agents)} · models ${human(models)}`);
           if (topFinding) print(`Top finding: ${topFinding}`);
-          print('npx github:jishmisc28/deadweights');
+          print('npx deadweights');
         }
         return EXIT.ok;
       }
