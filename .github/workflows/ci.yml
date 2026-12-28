@@ -1,0 +1,42 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [20, 22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm test
+      - run: node test/fuzz.js ${{ runner.os == 'macOS' && 10 || 100 }}
+      - if: runner.os == 'macOS'
+        run: node test/shrink-fuzz.js 25
+      - run: npm pack --dry-run
+  clones:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Test on a real btrfs volume
+        run: |
+          sudo apt-get install -y btrfs-progs
+          truncate -s 3G /tmp/b.img && mkfs.btrfs -q /tmp/b.img
+          sudo mkdir /mnt/b && sudo mount -o loop /tmp/b.img /mnt/b && sudo chown "$USER" /mnt/b
+          DW_TEST_DIR=/mnt/b npm test
+          DW_TEST_DIR=/mnt/b node test/fuzz.js 200
+          sudo env "PATH=$PATH" test/hostile.sh
+  mac-validation:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: bash scripts/validate-mac.sh

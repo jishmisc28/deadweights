@@ -1,0 +1,278 @@
+import { brief, clean, human } from './util.js';
+
+export function style(stream = process.stdout) {
+  const on = !process.env.NO_COLOR && (process.env.FORCE_COLOR ? process.env.FORCE_COLOR !== '0' : stream.isTTY);
+  const c = (n) => (s) => (on ? `\x1b[${n}m${s}\x1b[0m` : String(s));
+  return { bold: c(1), dim: c(2), green: c(32), yellow: c(33), red: c(31), cyan: c(36) };
+}
+const cut = (s, n) => { const t = clean(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t.padEnd(n); };
+/** Keeps both ends of a path, which are the parts that tell copies apart. */
+const fit = (t, room) => (t.length <= room ? t : `${t.slice(0, Math.ceil(room / 2) - 1)}…${t.slice(-Math.floor(room / 2))}`);
+export const width = () => Math.max(60, process.stdout.columns || Infinity);
+export const shown = (p, used) => fit(brief(p), width() - used);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const size = (n) => human(n).padStart(8);
+export const age = (ms, now = Date.now()) => {
+  const d = Math.floor((now - ms) / 86400000);
+  return d < 1 ? 'today' : d < 60 ? `${d}d ago` : `${Math.floor(d / 30)}mo ago`;
+};
+
+/** Builds the top findings for the first screen, largest first (max 3 shown by default). */
+export function buildFindings(r) {
+  const list = [];
+  const rc = r.reclaimable;
+
+  // 1. Cursor / Grok Build double storage ("Do not delete this" is a finding too).
+  if (r.doubleStorage && r.doubleStorage.status === 'verified') {
+    const ds = r.doubleStorage;
+    if (ds.state === 'unfinished') {
+      list.push({
+        bytes: Math.max(ds.cursorAlloc, ds.grokAlloc),
+        headline: `Cursor / Grok Build: migration looks unfinished (${ds.emptyInNew} empty new DB${ds.emptyInNew === 1 ? '' : 's'}, ${ds.onlyInOld} chats only in state.vscdb)`,
+        safety: 'Do not delete state.vscdb — your chats exist only in the old file. No safe vendor fix yet.',
+        next: 'deadweights --all',
+        kind: 'warning',
+      });
+    } else if (ds.inBoth > 0) {
+      const sizeStr = ds.duplicateKvBytes > 0
+        ? `${human(ds.duplicateKvBytes)} exact duplicate blobs`
+        : `${human(ds.duplicateSessionBytes)} in files holding those chats`;
+      const onlyOldText = ds.onlyInOld > 0 ? `; ${ds.onlyInOld} exist only in state.vscdb` : '';
+      list.push({
+        bytes: ds.duplicateKvBytes > 0 ? ds.duplicateKvBytes : ds.duplicateSessionBytes,
+        headline: `Cursor / Grok Build: ${ds.inBoth} of ${ds.totalOldChats} chats are in both stores (${sizeStr}${onlyOldText})`,
+        safety: ds.onlyInOld > 0
+          ? `Do not delete state.vscdb — ${ds.onlyInOld} chats exist nowhere else. No safe vendor fix for the double copy yet.`
+          : 'state.vscdb still holds settings and metadata. No safe vendor fix for the double copy yet.',
+        next: 'keep state.vscdb (run `deadweights --all` for details)',
+        kind: 'warning',
+      });
+    }
+  }
+
+  // 2. Superseded IDE extension versions (verified across all profiles).
+  for (const a of r.agents) {
+    if (a.kind !== 'superseded') continue;
+    list.push({
+      bytes: a.allocated,
+      headline: `${a.tool}: ${a.what} (not used by any profile)`,
+      safety: a.blocked
+        ? `${a.blocked}. Quit ${a.tool} first, then quarantine with byte-exact undo (space returns after purge).`
+        : 'Safe to quarantine with byte-exact undo. Space returns after `deadweights purge <id>`.',
+      next: a.blocked ? `quit ${a.tool}, then run \`deadweights reclaim\`` : 'deadweights reclaim',
+      kind: 'reclaim',
+    });
+  }
+
+  // 3. Duplicate local AI models.
+  if (rc.duplicates > 0) {
+    list.push({
+      bytes: rc.duplicates,
+      headline: `Duplicate local AI models verified by full SHA-256`,
+      safety: 'Safe to replace with copy-on-write clones; every app keeps its own path, with undo.',
+      next: 'deadweights reclaim',
+      kind: 'reclaim',
+    });
+  }
+
+  // 4. Claude Desktop Cowork VM bundle (app-managed).
+  const vm = r.agents.find((a) => a.tool === 'Claude Desktop' && a.what === 'virtual machine image');
+  if (vm && vm.allocated >= 200e6) {
+    list.push({
+      bytes: vm.allocated,
+      headline: 'Claude Desktop: Cowork virtual machine image (vm_bundles)',
+      safety: 'App-managed. Re-downloads when Cowork is next used; files kept only inside the VM are lost.',
+      next: 'in Claude Desktop: Help -> Troubleshooting -> Delete Cowork VM Bundle and Restart',
+      kind: 'app',
+    });
+  }
+
+  // 5. Idle caches, logs, recordings, or unfinished downloads.
+  const otherReclaim = rc.partials + r.agents.filter((a) => !a.blocked && a.kind !== 'superseded').reduce((n, a) => n + a.allocated, 0);
+  if (otherReclaim >= 1024 * 1024) {
+    list.push({
+      bytes: otherReclaim,
+      headline: 'Idle caches, logs or unfinished downloads',
+      safety: 'Moved to quarantine with byte-exact undo. Space returns after `deadweights purge <id>`.',
+      next: 'deadweights reclaim',
+      kind: 'reclaim',
+    });
+  }
+
+  // 6. Pre-rename Cursor database (no Grok Build double storage detected).
+  if (!r.doubleStorage) {
+    const curVa = r.vendorActions?.find((v) => v.tool === 'Cursor / Grok Build');
+    if (curVa && curVa.bytes >= 50e6) {
+      list.push({
+        bytes: curVa.bytes,
+        headline: 'Cursor: chat database (state.vscdb)',
+        safety: `Holds all your chats and settings — do not delete it. GC removes unused KV blobs only (needs ~${human(curVa.needFreeBytes)} free).`,
+        next: 'in Cursor: Developer: GC Agent KV Blobs (Delete Old Chats is permanent)',
+        kind: 'warning',
+      });
+    }
+  }
+
+  // 7. Old Claude Code / Codex session transcripts (useful when no larger findings exist).
+  for (const tool of ['Claude Code', 'Codex']) {
+    const sess = r.agents.filter((a) => a.tool === tool && a.what.includes('session')).reduce((n, a) => n + a.allocated, 0);
+    if (sess >= 1024 * 1024) {
+      list.push({
+        bytes: sess,
+        headline: `${tool}: session transcripts on disk`,
+        safety: 'Your chat history (never deleted). On macOS APFS, old closed sessions can be compressed in place with undo.',
+        next: 'deadweights shrink --dry-run',
+        kind: 'info',
+      });
+    }
+  }
+
+  return list.sort((a, b) => b.bytes - a.bytes);
+}
+
+export function render(r, { all = false } = {}) {
+  const s = style();
+  const o = [];
+  const top = all ? Infinity : 8;
+  const more = (n) => { if (n > top) o.push(s.dim(`            … ${n - top} more (--all)`)); };
+  const head = (t, x = '') => o.push('', s.bold(t) + (x ? s.dim(`  ${x}`) : ''));
+  const t = r.totals;
+  const rc = r.reclaimable;
+  const now = rc.duplicates + rc.partials + rc.agents;
+  const findings = buildFindings(r);
+
+  o.push('', `${s.bold('deadweights')} ${s.dim(`${r.version} · read-only scan · ${(r.tookMs / 1000).toFixed(1)}s`)}`);
+
+  if (!all) {
+    if (findings.length) {
+      head('Top findings', 'largest first; run `deadweights --all` for full tables');
+      for (const f of findings.slice(0, 3)) {
+        const badge = f.kind === 'warning' ? s.yellow(size(f.bytes)) : f.kind === 'reclaim' ? s.green(size(f.bytes)) : s.cyan(size(f.bytes));
+        o.push(`  ${badge}  ${s.bold(clean(f.headline))}`);
+        o.push(`            ${clean(f.safety)}`);
+        o.push(`            ${s.dim('Next:')} ${clean(f.next)}`);
+        o.push('');
+      }
+    } else if (t.agentAllocated === 0 && t.allocated === 0) {
+      o.push('', '  Nothing worth clearing found on this machine.');
+      o.push(s.dim('  No coding-agent or local model folders were found in the usual places. Add a folder with --path <folder>.'));
+    } else {
+      o.push('', '  Nothing worth clearing right now.');
+    }
+    if (r.growth && (r.growth.grew.length || Math.abs(r.growth.agentDelta) >= 1e6 || Math.abs(r.growth.modelDelta) >= 1e6)) {
+      const signed = (n) => `${n >= 0 ? '+' : '-'}${human(Math.abs(n))}`;
+      head(`Changed since last scan (${age(r.growth.sinceMs)})`, `agents ${signed(r.growth.agentDelta)} · models ${signed(r.growth.modelDelta)}`);
+      for (const g of r.growth.grew.slice(0, 3)) {
+        o.push(`  ${s.yellow(`+${human(g.delta)}`.padStart(8))}  ${cut(g.tool, 14)} ${cut(g.what, 38)} ${s.dim(`${human(g.before)} -> ${human(g.after)}`)}`);
+      }
+    }
+    for (const w of r.warnings) o.push('', s.yellow(`  ! ${clean(w)}`));
+    head('In total');
+    o.push(`  ${s.bold(size(t.agentAllocated))}  coding-agent storage${t.agentSharedSaved > 1e6 ? s.dim(` (${human(t.agentSharedSaved)} shared between cloned files, counted once)`) : ''}`);
+    o.push(`  ${s.bold(size(t.allocated))}  models on disk ${s.dim(`(${plural(t.modelFiles, 'file')})`)}`);
+    if (now > 0) o.push(`  ${s.green(s.bold(`${size(now)}  deadweights can reclaim`))} ${s.dim('(quarantined items free space after purge)')}`);
+    o.push(s.dim('  Run `deadweights --all` for the full breakdown, processes and vendor steps.'), '');
+    return o.join('\n');
+  }
+  if (r.doubleStorage) {
+    const ds = r.doubleStorage;
+    head('Cursor / Grok Build double storage', 'chat IDs and counts only; no chat text read');
+    if (ds.status === 'unverified') {
+      o.push(`  ${s.yellow('!')} ${clean(ds.why)}`);
+    } else if (ds.state === 'unfinished') {
+      o.push(`  ${s.yellow('!')} Cursor migration looks unfinished: ${ds.emptyInNew} migrated session database${ds.emptyInNew === 1 ? ' is' : 's are'} empty, ${ds.onlyInOld} chat${ds.onlyInOld === 1 ? '' : 's'} exist only in state.vscdb.`);
+      o.push(s.dim('    Do not delete state.vscdb.'));
+    } else if (ds.inBoth > 0) {
+      const kvNote = ds.duplicateKvBytes > 0 ? `${human(ds.duplicateKvBytes)} exact duplicate blobs` : `${human(ds.duplicateSessionBytes)} in files holding those chats`;
+      const sharedNote = ds.sharedBlocks ? ' (note: some blocks are shared on this volume)' : '';
+      o.push(`  ${s.yellow(`${human(ds.duplicateKvBytes > 0 ? ds.duplicateKvBytes : ds.duplicateSessionBytes).padStart(8)}`)}  Cursor / Grok Build: ${ds.inBoth} of ${ds.totalOldChats} chats are in both stores (${kvNote})${sharedNote}.`);
+      if (ds.onlyInOld > 0) o.push(`            ${s.bold(`${ds.onlyInOld} chats exist only in the old copy (state.vscdb).`)} Do not delete state.vscdb. No safe vendor fix for the double copy yet.`);
+      else if (ds.unreadableNew === 0 && ds.changedFormatNew === 0) o.push(s.dim('            All old chat IDs appear in the new store; state.vscdb still holds settings and metadata. No safe vendor fix yet.'));
+      if (ds.onlyInNew > 0) o.push(s.dim(`            ${ds.onlyInNew} newer chat${ds.onlyInNew === 1 ? '' : 's'} (${human(ds.onlyNewSessionBytes)}) exist only in Grok Build sessions.`));
+      if (ds.unreadableNew > 0 || ds.changedFormatNew > 0) o.push(s.dim(`            ${ds.unreadableNew + ds.changedFormatNew} Grok session DB(s) could not be read or changed format; counts are lower bounds.`));
+    } else {
+      o.push(s.dim(`  No overlapping chat IDs found between Cursor (${ds.totalOldChats}) and Grok Build (${ds.onlyInNew}).`));
+    }
+  }
+  if (r.agents.length) {
+    head('Coding agents', 'measured by size only, never opened');
+    for (const a of r.agents.slice(0, top)) {
+      const status = a.blocked ? s.dim(a.blocked) : a.cannotRecreate ? s.yellow('reclaimable (cannot be recreated)') : s.green('reclaimable');
+      o.push(`  ${size(a.allocated)}  ${cut(a.tool, 14)} ${cut(a.what, 38)} ${status}`);
+      if (a.hint) o.push(s.dim(`            ${a.hint}`));
+    }
+    more(r.agents.length);
+  }
+  if (r.growth && (r.growth.grew.length || Math.abs(r.growth.agentDelta) >= 1e6 || Math.abs(r.growth.modelDelta) >= 1e6)) {
+    const signed = (n) => `${n >= 0 ? '+' : '-'}${human(Math.abs(n))}`;
+    head(`Changed since last scan (${age(r.growth.sinceMs)})`, `agents ${signed(r.growth.agentDelta)} · models ${signed(r.growth.modelDelta)}`);
+    for (const g of r.growth.grew.slice(0, top)) {
+      o.push(`  ${s.yellow(`+${human(g.delta)}`.padStart(8))}  ${cut(g.tool, 14)} ${cut(g.what, 38)} ${s.dim(`${human(g.before)} -> ${human(g.after)}`)}`);
+    }
+  }
+  if (r.processes.length) {
+    head('Running now');
+    for (const p of r.processes.slice(0, top)) {
+      const tags = [p.ports.length ? `port ${p.ports.join(', ')}` : '', p.startedBy ? `started by ${p.startedBy}` : '', p.mine ? '' : 'another user'].filter(Boolean).join(' · ');
+      o.push(`  ${size(p.rss)}  ${cut(p.label, 13)} pid ${String(p.pid).padEnd(7)} ${p.abandoned ? s.yellow('looks abandoned ') : ''}${s.dim(tags)}`);
+    }
+    more(r.processes.length);
+  }
+  if (r.duplicates.length) {
+    head('Duplicate models', `${human(rc.duplicates)} verified by full SHA-256${rc.unverifiedDuplicates ? `, up to ${human(rc.unverifiedDuplicates)} not checked yet` : ''}`);
+    for (const d of r.duplicates.slice(0, top)) {
+      o.push(`  ${size(d.size)}  ${s.dim('keep')} ${d.keep.tool.padEnd(12)} ${shown(d.keep.path, 31)}`);
+      for (const c of d.copies) {
+        const verdict = c.skip ? s.dim(`left alone: ${c.skip}`)
+          : d.status === 'verified' ? s.green(`frees ${human(c.frees)} by ${c.method === 'clone' ? 'cloning' : 'hard link'}`) : s.yellow(`may free ${human(c.frees)}; not verified yet`);
+        o.push(`            ${s.dim('copy')} ${c.tool.padEnd(12)} ${shown(c.path, 31)}`, `                 ${verdict}`);
+      }
+    }
+    more(r.duplicates.length);
+    if (rc.unverifiedDuplicates) o.push(s.dim('            Run `deadweights --verify` to hash the rest, however long it takes.'));
+  }
+  if (r.partials.length) {
+    head('Unfinished downloads');
+    for (const p of r.partials.slice(0, top)) o.push(`  ${size(p.allocated)}  ${cut(p.tool, 13)} ${cut(p.model ?? '(model name unknown)', 34)} ${s.dim(p.blocked ?? age(p.newestMs))}`);
+    more(r.partials.length);
+  }
+  if (r.unreferenced.length) {
+    head('Blobs no installed model refers to', 'not counted in the total: one may be your only copy');
+    for (const u of r.unreferenced.slice(0, top)) o.push(`  ${size(u.allocated)}  ${cut(u.tool, 13)} ${s.dim(shown(u.path, 27))}`);
+    more(r.unreferenced.length);
+  }
+  if (r.models.length) {
+    head('Installed models', 'size on disk · freed if you remove just that model');
+    for (const m of r.models.slice(0, top)) {
+      o.push(`  ${size(m.allocated)}  ${cut(m.tool, 13)} ${cut(m.name, 40)} ${s.dim(`${m.removing == null ? 'unknown' : human(m.removing)} · ${age(m.newestMs)}`)}`);
+    }
+    more(r.models.length);
+  }
+  if (r.vendorActions?.length) {
+    head('The app can do this', 'vendor-only steps; not added to deadweights reclaimable total');
+    for (const va of r.vendorActions) {
+      o.push(`  ${size(va.bytes)}  ${cut(va.tool, 18)} ${va.step}`);
+      if (va.needFreeBytes > 0) {
+        const spaceLine = va.enoughSpace === false
+          ? s.yellow(`Needs about ${human(va.needFreeBytes)} free first (only ${human(va.availFreeBytes)} available now).`)
+          : s.dim(`Needs about ${human(va.needFreeBytes)} free first${va.availFreeBytes != null ? ` (${human(va.availFreeBytes)} available)` : ''}.`);
+        o.push(`            ${spaceLine}`);
+      }
+      o.push(s.dim(`            Loses: ${va.loses}`));
+    }
+  }
+  for (const w of r.warnings) o.push('', s.yellow(`  ! ${clean(w)}`));
+  // The totals come last: a long report scrolls, and this is the part to end up looking at.
+  head('In total');
+  o.push(`  ${s.bold(size(t.agentAllocated))}  coding-agent storage${t.agentSharedSaved > 1e6 ? s.dim(` (${human(t.agentSharedSaved)} shared between cloned files, counted once)`) : ''}`);
+  o.push(`  ${s.bold(size(t.allocated))}  models on disk ${s.dim(`(${plural(t.modelFiles, 'file')}; their sizes add up to ${human(t.logical)})`)}`);
+  if (t.allocated - t.heldAlone > 1e6) o.push(s.dim(`            ${human(t.allocated - t.heldAlone)} of that is shared between files (clones or hard links) or could not be measured`));
+  if (r.processesAvailable) o.push(`  ${s.bold(size(t.processRss))}  memory in ${plural(r.processes.length, 'AI process', 'AI processes')} ${s.dim('(resident; shared pages count more than once)')}`);
+  o.push('', `  ${s.green(s.bold(`${size(now)}  deadweights can reclaim`))} ${s.dim('(quarantined items free space after purge)')}`);
+  o.push('');
+  if (now > 0) o.push(`  Next: ${s.bold('deadweights reclaim')} ${s.dim('to choose what to recover. You can undo it.')}`);
+  if (r.processes.some((p) => p.abandoned)) o.push(`  Next: ${s.bold('deadweights stop <pid>')} ${s.dim('to end an abandoned process. This cannot be undone.')}`);
+  if (!r.roots.length) o.push(s.dim('  No model folders found in the usual places. Add one with --path <folder>.'));
+  o.push('');
+  return o.join('\n');
+}

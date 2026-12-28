@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-24T19:41:31.645Z",
+  "platform": "linux 6.18.44-fc-v5705 x64",
+  "cpus": 2,
+  "node": "v22.24.0",
+  "filesystem": "btrfs",
+  "modelBytes": 2576000167,
+  "firstScanMs": 1623,
+  "warmScanMedianMs": 92,
+  "plantedDuplicateBytes": 976000000,
+  "predictedFreed": 976003072,
+  "measuredFreed": 977833984,
+  "reclaimMs": 2043,
+  "measuredReturnedByUndo": 977977344
+}

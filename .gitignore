@@ -1,0 +1,4 @@
+node_modules/
+*.tgz
+mac-validation-*.txt
+audit-private-*.md

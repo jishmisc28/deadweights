@@ -1,0 +1,26 @@
+name: publish
+
+# Prepared for npm trusted publishing from GitHub Actions with provenance.
+# Do not run until the owner approves making the repository public and publishing.
+# In npm package settings, configure this repository and workflow as a trusted publisher.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm test
+      - run: npm pack --dry-run
+      - run: npm publish --provenance --access public
