@@ -20,27 +20,38 @@ const sql = (db, stmt) => {
   if (r.status !== 0) throw new Error(`sqlite3 failed: ${r.stderr}`);
 };
 
-function makeCursorDb(home, chatIds, kvKeys = []) {
+function makeCursorDb(home, chatIds, kvKeys = [], { bubbles = true, subagents = [], extraSql = '' } = {}) {
   const p = path.join(home, appBase('Cursor'), 'User', 'globalStorage', 'state.vscdb');
+  const subSet = new Set(subagents);
   sql(p, `
-    CREATE TABLE composerHeaders (composerId TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE composerHeaders (composerId TEXT PRIMARY KEY, isSubagent INTEGER DEFAULT 0, value TEXT);
     CREATE TABLE cursorDiskKV (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);
-    ${chatIds.map((id) => `INSERT INTO composerHeaders VALUES ('${id}', '{"title":"${CANARY_TITLE}"}');`).join('\n')}
+    ${chatIds.map((id) => `INSERT INTO composerHeaders VALUES ('${id}', ${subSet.has(id) ? 1 : 0}, '{"title":"${CANARY_TITLE}"}');`).join('\n')}
     ${chatIds.map((id) => `INSERT INTO cursorDiskKV VALUES ('composerData:${id}', '{"msg":"${CANARY_MSG}"}');`).join('\n')}
-    ${kvKeys.map((k) => `INSERT INTO cursorDiskKV VALUES ('agentKv:blob:${k}', zeroblob(4096));`).join('\n')}
+    ${bubbles ? chatIds.map((id) => `INSERT INTO cursorDiskKV VALUES ('bubbleId:${id}:b1', '{"msg":"${CANARY_MSG}"}');`).join('\n') : ''}
+    ${kvKeys.map((k) => {
+      const [key, len] = Array.isArray(k) ? k : [k, 4096];
+      return `INSERT INTO cursorDiskKV VALUES ('agentKv:blob:${key}', zeroblob(${len}));`;
+    }).join('\n')}
+    ${extraSql}
   `);
   return p;
 }
 
-function makeGrokSession(home, id, kvKeys = [], { changedFormat = false } = {}) {
+function makeGrokSession(home, id, kvKeys = [], { changedFormat = false, bubbleCount = 0 } = {}) {
   const p = path.join(home, '.grok', 'agent-host-daemon', 'sessions', id, 'session.sqlite');
   if (changedFormat) {
     sql(p, 'CREATE TABLE v2_events (id INTEGER PRIMARY KEY, payload BLOB); INSERT INTO v2_events VALUES (1, zeroblob(4096));');
     return p;
   }
+  const bubSql = Array.from({ length: bubbleCount }, (_, i) => `INSERT INTO cursorDiskKV VALUES ('bubbleId:${id}:b${i + 1}', zeroblob(64));`).join('\n');
   sql(p, `
     CREATE TABLE cursorDiskKV (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);
-    ${kvKeys.map((k) => `INSERT INTO cursorDiskKV VALUES ('agentKv:blob:${k}', zeroblob(4096));`).join('\n')}
+    ${kvKeys.map((k) => {
+      const [key, len] = Array.isArray(k) ? k : [k, 4096];
+      return `INSERT INTO cursorDiskKV VALUES ('agentKv:blob:${key}', zeroblob(${len}));`;
+    }).join('\n')}
+    ${bubSql}
   `);
   return p;
 }
@@ -51,14 +62,16 @@ test('double storage: complete migration (all old chats in new store, no chat te
   const cursorDbPath = makeCursorDb(home, ['c1', 'c2'], ['k1', 'k2']);
   makeGrokSession(home, 'c1', ['k1']);
   makeGrokSession(home, 'c2', ['k2']);
-  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), measureKvBytes: true });
+  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects'), measureKvBytes: true });
   assert.equal(d.status, 'verified');
   assert.equal(d.state, 'complete');
-  assert.equal(d.inBoth, 2);
-  assert.equal(d.onlyInOld, 0);
+  assert.equal(d.inBoth.withMessages, 2);
+  assert.equal(d.onlyInOld.withMessages, 0);
+  assert.equal(d.onlyInOld.unclear, 0);
   assert.equal(d.onlyInNew, 0);
   assert.equal(d.duplicateKvKeys, 2);
   assert.equal(d.duplicateKvBytes, 8192);
+  assert.equal(d.mismatchedKvKeys, 0);
   assert.ok(!JSON.stringify(d).includes(CANARY_TITLE));
   assert.ok(!JSON.stringify(d).includes(CANARY_MSG));
 });
@@ -69,11 +82,11 @@ test('double storage: partial migration (some in both, some only in old, some on
   const cursorDbPath = makeCursorDb(home, ['c1', 'c2', 'c3'], ['k1']);
   makeGrokSession(home, 'c1', ['k1']);
   makeGrokSession(home, 'c4', ['k4']);
-  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), measureKvBytes: true });
+  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects'), measureKvBytes: true });
   assert.equal(d.status, 'verified');
   assert.equal(d.state, 'partial');
-  assert.equal(d.inBoth, 1);
-  assert.equal(d.onlyInOld, 2);
+  assert.equal(d.inBoth.withMessages, 1);
+  assert.equal(d.onlyInOld.withMessages, 2);
   assert.equal(d.onlyInNew, 1);
   assert.ok(d.duplicateSessionBytes > 0);
   assert.ok(d.onlyNewSessionBytes > 0);
@@ -84,8 +97,9 @@ test('double storage: partial migration (some in both, some only in old, some on
     reclaimable: { duplicates: 0, partials: 0, agents: 0, unverifiedDuplicates: 0 },
     doubleStorage: d, vendorActions: [],
   });
-  assert.match(rendered, /1 of 3 chats are in both stores/);
-  assert.match(rendered, /2 chats exist nowhere else/);
+  assert.match(rendered, /1 chat with messages in both stores/);
+  assert.match(rendered, /2 chats with messages exist only there/);
+  assert.match(rendered, /blobs with same key and size/);
   assert.ok(!rendered.includes(CANARY_TITLE));
   assert.ok(!rendered.includes(CANARY_MSG));
 });
@@ -96,12 +110,12 @@ test('double storage: unfinished migration (new session DBs exist but are empty)
   const cursorDbPath = makeCursorDb(home, ['c1', 'c2']);
   makeGrokSession(home, 'c1', []);
   makeGrokSession(home, 'c2', []);
-  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions') });
+  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects') });
   assert.equal(d.status, 'verified');
   assert.equal(d.state, 'unfinished');
-  assert.equal(d.inBoth, 0);
+  assert.equal(d.inBoth.total, 0);
   assert.equal(d.emptyInNew, 2);
-  assert.equal(d.onlyInOld, 2);
+  assert.equal(d.onlyInOld.withMessages, 2);
 });
 
 test('double storage: changed-format databases return unverified and never guess', (t) => {
@@ -185,11 +199,11 @@ test('adversarial edge cases: malformed bubbleId key, sideloaded extension, and 
   // Inject malformed bubbleId without second colon (must not add ':' as a fake chat ID)
   sql(cursorDbPath, "INSERT INTO cursorDiskKV VALUES ('bubbleId:malformed-no-colon', '{}');");
   makeGrokSession(home, 'c99', ['k99']);
-  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions') });
+  const d = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects') });
   assert.equal(d.status, 'verified');
   assert.equal(d.state, 'none');
-  assert.equal(d.totalOldChats, 1, 'malformed bubbleId key must not inflate totalOldChats');
-  assert.equal(d.onlyInOld, 1);
+  assert.equal(d.oldChats.total, 1, 'malformed bubbleId key must not inflate total IDs');
+  assert.equal(d.onlyInOld.withMessages, 1);
   assert.equal(d.onlyInNew, 1);
 
   const rendered = render({
@@ -332,4 +346,113 @@ test('five user profiles get a useful or honest first screen with no empty table
   assert.equal(r5.status, 0, r5.stderr);
   assert.match(r5.stdout, /Nothing worth clearing found on this machine/);
   assert.ok(!r5.stdout.includes('Top findings'), 'no empty findings section');
+});
+
+test('double storage classification: empty draft, header without body, subagent, inline composerData, fewer messages in new, unreadable DB, and mismatched KV size', (t) => {
+  const home = tempHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const trUuid = '11111111-2222-3333-4444-555555555555';
+  const cursorDbPath = makeCursorDb(
+    home,
+    ['real-shared', 'sub-shared', 'real-only-old', 'unreadable-shared'],
+    [['same-k', 4096], ['diff-k', 4096]],
+    {
+      bubbles: true,
+      subagents: ['sub-shared'],
+      extraSql: `
+        -- Add extra bubbles to real-shared so old has 3 bubbles (new will have only 1 -> fewerInNew)
+        INSERT INTO cursorDiskKV VALUES ('bubbleId:real-shared:b2', '{}');
+        INSERT INTO cursorDiskKV VALUES ('bubbleId:real-shared:b3', '{}');
+        -- Empty draft: small composerData <= 4096 bytes, no bubbleId
+        INSERT INTO cursorDiskKV VALUES ('composerData:empty-draft', zeroblob(2048));
+        -- Header without a body: composerHeaders row only, no composerData, no bubbleId
+        INSERT INTO composerHeaders VALUES ('header-only', 0, '{}');
+        -- Messages inline inside composerData (> 4096 bytes, no bubbleId) -> unclear
+        INSERT INTO cursorDiskKV VALUES ('composerData:inline-msgs', zeroblob(9000));
+        -- Transcript filename match with no bubbleId and small composerData -> unclear
+        INSERT INTO cursorDiskKV VALUES ('composerData:${trUuid}', zeroblob(500));
+      `,
+    },
+  );
+  // Create agent-transcripts filename for trUuid (never opened, filename only)
+  const trDir = path.join(home, '.cursor/projects/proj1/agent-transcripts');
+  fs.mkdirSync(trDir, { recursive: true });
+  fs.writeFileSync(path.join(trDir, `${trUuid}.jsonl`), CANARY_MSG);
+
+  // Grok sessions: real-shared has fewer bubbles (1 vs 3) and one size-mismatched KV key; sub-shared matches (1 vs 1); unreadable-shared is corrupt
+  makeGrokSession(home, 'real-shared', [['same-k', 4096], ['diff-k', 1024]], { bubbleCount: 1 });
+  makeGrokSession(home, 'sub-shared', [], { bubbleCount: 1 });
+  const badPath = path.join(home, '.grok/agent-host-daemon/sessions/unreadable-shared/session.sqlite');
+  fs.mkdirSync(path.dirname(badPath), { recursive: true });
+  fs.writeFileSync(badPath, 'not a sqlite database');
+
+  const d = detectDoubleStorage({
+    cursorDbPath,
+    grokDir: path.join(home, '.grok/agent-host-daemon/sessions'),
+    projectsDir: path.join(home, '.cursor/projects'),
+    measureKvBytes: true,
+  });
+  assert.equal(d.status, 'verified');
+  assert.equal(d.state, 'partial');
+  assert.equal(d.inBoth.withMessages, 2);
+  assert.equal(d.inBoth.subagents, 1);
+  assert.equal(d.onlyInOld.withMessages, 1, 'only real-only-old has messages and is absent from new');
+  assert.equal(d.onlyInOld.unclear, 2, 'inline-msgs and transcript-named ID are unclear');
+  assert.equal(d.onlyInOld.empty, 2, 'empty-draft and header-only are empty and not counted as chats');
+  assert.equal(d.unverifiedInNew.withMessages, 1, 'unreadable session DB must not be counted in onlyInOld');
+  assert.equal(d.bubbleCompare.newStoreUsesBubbleId, true);
+  assert.equal(d.bubbleCompare.fewerInNew, 1, 'real-shared has 1 bubble in new vs 3 in old');
+  assert.equal(d.bubbleCompare.match, 1, 'sub-shared has 1 bubble in both');
+  assert.equal(d.duplicateKvKeys, 1, 'only same-length KV key counted');
+  assert.equal(d.duplicateKvBytes, 4096);
+  assert.equal(d.mismatchedKvKeys, 1, 'different-length KV key flagged as mismatch');
+  assert.ok(!JSON.stringify(d).includes(CANARY_MSG));
+
+  const out = render({
+    version: '0.1.0', tookMs: 10, agents: [], processes: [], processesAvailable: false,
+    duplicates: [], partials: [], unreferenced: [], models: [], roots: [], warnings: [],
+    totals: { modelFiles: 0, logical: 0, allocated: 0, heldAlone: 0, agentAllocated: 0, agentSharedSaved: 0, processRss: 0 },
+    reclaimable: { duplicates: 0, partials: 0, agents: 0, unverifiedDuplicates: 0 },
+    doubleStorage: d, vendorActions: [],
+  }, { all: true });
+  assert.match(out, /1 chat with messages and 2 unclear exist only in state\.vscdb/);
+  assert.match(out, /2 empty old-store IDs/);
+  assert.match(out, /1 shared chat has fewer messages in the new store/);
+});
+
+test('read-only scan leaves no new -wal or -shm files beside Cursor or Grok DBs (including with non-empty -wal)', (t) => {
+  const home = tempHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const cursorDbPath = makeCursorDb(home, ['c1'], ['k1']);
+  const grokDbPath = makeGrokSession(home, 'c1', ['k1']);
+
+  // Case 1: no -wal or -shm exists before scan
+  assert.equal(fs.existsSync(`${cursorDbPath}-wal`), false);
+  assert.equal(fs.existsSync(`${cursorDbPath}-shm`), false);
+  assert.equal(fs.existsSync(`${grokDbPath}-wal`), false);
+  assert.equal(fs.existsSync(`${grokDbPath}-shm`), false);
+  const d1 = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects') });
+  assert.equal(d1.status, 'verified');
+  assert.equal(fs.existsSync(`${cursorDbPath}-wal`), false, 'no -wal created beside state.vscdb');
+  assert.equal(fs.existsSync(`${cursorDbPath}-shm`), false, 'no -shm created beside state.vscdb');
+  assert.equal(fs.existsSync(`${grokDbPath}-wal`), false, 'no -wal created beside session.sqlite');
+  assert.equal(fs.existsSync(`${grokDbPath}-shm`), false, 'no -shm created beside session.sqlite');
+
+  // Case 2: WAL mode with an active non-empty -wal file (and no -shm)
+  sql(cursorDbPath, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; INSERT INTO cursorDiskKV VALUES ('bubbleId:c2:b1', '{}');");
+  // Remove -shm if sqlite3 created one during write so we test whether read-only scan creates -shm or alters -wal
+  const walPath = `${cursorDbPath}-wal`;
+  const shmPath = `${cursorDbPath}-shm`;
+  if (!fs.existsSync(walPath) || fs.statSync(walPath).size === 0) {
+    // Write a separate uncheckpointed WAL frame via a single connection
+    sql(cursorDbPath, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; INSERT INTO cursorDiskKV VALUES ('bubbleId:c3:b1', zeroblob(4096));");
+  }
+  const hadWal = fs.existsSync(walPath);
+  const walBefore = hadWal ? fs.statSync(walPath).size : 0;
+  const shmBefore = fs.existsSync(shmPath);
+  const d2 = detectDoubleStorage({ cursorDbPath, grokDir: path.join(home, '.grok/agent-host-daemon/sessions'), projectsDir: path.join(home, '.cursor/projects') });
+  assert.equal(d2.status, 'verified');
+  assert.equal(fs.existsSync(walPath), hadWal, 'WAL presence unchanged after read-only scan');
+  if (hadWal) assert.equal(fs.statSync(walPath).size, walBefore, 'WAL size unchanged after read-only scan');
+  assert.equal(fs.existsSync(shmPath), shmBefore, 'SHM presence unchanged after read-only scan');
 });

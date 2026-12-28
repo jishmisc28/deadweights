@@ -43,7 +43,7 @@ Keep it lean: no runtime dependencies, no build step, no new documents beyond `S
 2. Test destructive code only on folders made by `scripts/fixture.js` or in the validation disk image, with `HOME` and `DEADWEIGHTS_HOME` both pointing there.
 3. Never weaken, skip or delete a test to make it pass.
 4. Never claim a duplicate without a full hash, or a saving the filesystem did not confirm.
-5. The scan opens no agent file. `shrink` may read the bytes of files the person chose, only to compress and hash them; never parse, print or store their contents. Credentials and command lines are never opened, printed or stored.
+5. The scan opens Cursor `state.vscdb` and Grok Build `session.sqlite` read-only for chat IDs, key names, row counts, and lengths, reads 100-byte SQLite headers for free pages, and reads IDE `extensions.json`/`storage.json`/`argv.json` for profile checks. It never opens chat transcript files or reads titles or message text. `shrink` may read the bytes of files the person chose, only to compress and hash them; never parse, print or store their contents. Credentials and command lines are never opened, printed or stored.
 6. Never write "tested" for something that was not run. Say what is unproven.
 7. Hacker News does not allow AI-written text. Prepare facts for the owner; do not write that post.
 

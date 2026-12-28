@@ -25,25 +25,41 @@ export function buildFindings(r) {
   // 1. Cursor / Grok Build double storage ("Do not delete this" is a finding too).
   if (r.doubleStorage && r.doubleStorage.status === 'verified') {
     const ds = r.doubleStorage;
+    const onlyMsg = ds.onlyInOld.withMessages;
+    const onlyUnc = ds.onlyInOld.unclear;
+    const bothMsg = ds.inBoth.withMessages;
+    const bothUnc = ds.inBoth.unclear;
+    const fewer = ds.bubbleCompare?.fewerInNew || 0;
+    const onlyParts = [];
+    if (onlyMsg > 0) onlyParts.push(`${plural(onlyMsg, 'chat')} with messages`);
+    if (onlyUnc > 0) onlyParts.push(`${onlyUnc} unclear`);
+    const onlySummary = onlyParts.join(' and ');
+
     if (ds.state === 'unfinished') {
       list.push({
         bytes: Math.max(ds.cursorAlloc, ds.grokAlloc),
-        headline: `Cursor / Grok Build: migration looks unfinished (${ds.emptyInNew} empty new DB${ds.emptyInNew === 1 ? '' : 's'}, ${ds.onlyInOld} chats only in state.vscdb)`,
-        safety: 'Do not delete state.vscdb — your chats exist only in the old file. No safe vendor fix yet.',
+        headline: `Cursor / Grok Build: migration looks unfinished (${ds.emptyInNew} empty new DB${ds.emptyInNew === 1 ? '' : 's'}${onlySummary ? `, ${onlySummary} only in state.vscdb` : ''})`,
+        safety: 'Do not delete state.vscdb. Your chats exist only in the old file. No safe vendor fix yet.',
         next: 'deadweights --all',
         kind: 'warning',
       });
-    } else if (ds.inBoth > 0) {
+    } else if (ds.inBoth.total > 0) {
       const sizeStr = ds.duplicateKvBytes > 0
-        ? `${human(ds.duplicateKvBytes)} exact duplicate blobs`
-        : `${human(ds.duplicateSessionBytes)} in files holding those chats`;
-      const onlyOldText = ds.onlyInOld > 0 ? `; ${ds.onlyInOld} exist only in state.vscdb` : '';
+        ? `${human(ds.duplicateKvBytes)} blobs with same key and size`
+        : `${human(ds.duplicateSessionBytes)} in overlapping session files`;
+      const sharedLabel = bothMsg > 0
+        ? `${plural(bothMsg, 'chat')} with messages${bothUnc > 0 ? ` (+${bothUnc} unclear)` : ''}`
+        : `${ds.inBoth.total} unclear session${ds.inBoth.total === 1 ? '' : 's'}`;
+      const safetyBits = [];
+      if (onlySummary) safetyBits.push(`Do not delete state.vscdb (${onlySummary} exist only there)`);
+      else safetyBits.push('Do not delete state.vscdb (holds settings and metadata)');
+      if (fewer > 0) safetyBits.push(`${plural(fewer, 'shared chat')} ha${fewer === 1 ? 's' : 've'} fewer messages in the new store`);
+      if (ds.unverifiedInNew?.total > 0) safetyBits.push(`${ds.unverifiedInNew.total} new session DB(s) could not be read`);
+      safetyBits.push('No safe vendor fix for the double copy yet.');
       list.push({
-        bytes: ds.duplicateKvBytes > 0 ? ds.duplicateKvBytes : ds.duplicateSessionBytes,
-        headline: `Cursor / Grok Build: ${ds.inBoth} of ${ds.totalOldChats} chats are in both stores (${sizeStr}${onlyOldText})`,
-        safety: ds.onlyInOld > 0
-          ? `Do not delete state.vscdb — ${ds.onlyInOld} chats exist nowhere else. No safe vendor fix for the double copy yet.`
-          : 'state.vscdb still holds settings and metadata. No safe vendor fix for the double copy yet.',
+        bytes: ds.duplicateSessionBytes > 0 ? ds.duplicateSessionBytes : ds.duplicateKvBytes,
+        headline: `Cursor / Grok Build: ${sharedLabel} in both stores (${sizeStr})`,
+        safety: safetyBits.join('. '),
         next: 'keep state.vscdb (run `deadweights --all` for details)',
         kind: 'warning',
       });
@@ -106,7 +122,7 @@ export function buildFindings(r) {
       list.push({
         bytes: curVa.bytes,
         headline: 'Cursor: chat database (state.vscdb)',
-        safety: `Holds all your chats and settings — do not delete it. GC removes unused KV blobs only (needs ~${human(curVa.needFreeBytes)} free).`,
+        safety: `Holds all your chats and settings (do not delete it). GC removes unused KV blobs only (needs ~${human(curVa.needFreeBytes)} free).`,
         next: 'in Cursor: Developer: GC Agent KV Blobs (Delete Old Chats is permanent)',
         kind: 'warning',
       });
@@ -176,26 +192,41 @@ export function render(r, { all = false } = {}) {
   }
   if (r.doubleStorage) {
     const ds = r.doubleStorage;
-    head('Cursor / Grok Build double storage', 'chat IDs and counts only; no chat text read');
+    head('Cursor / Grok Build double storage', 'opens DBs read-only for chat IDs, key names and sizes; never chat text');
     if (ds.status === 'unverified') {
       o.push(`  ${s.yellow('!')} ${clean(ds.why)}`);
     } else if (ds.state === 'unfinished') {
-      o.push(`  ${s.yellow('!')} Cursor migration looks unfinished: ${ds.emptyInNew} migrated session database${ds.emptyInNew === 1 ? ' is' : 's are'} empty, ${ds.onlyInOld} chat${ds.onlyInOld === 1 ? '' : 's'} exist only in state.vscdb.`);
+      o.push(`  ${s.yellow('!')} Cursor migration looks unfinished: ${ds.emptyInNew} migrated session database${ds.emptyInNew === 1 ? ' is' : 's are'} empty, ${plural(ds.onlyInOld.withMessages, 'chat')} with messages${ds.onlyInOld.unclear > 0 ? ` and ${ds.onlyInOld.unclear} unclear` : ''} exist only in state.vscdb.`);
       o.push(s.dim('    Do not delete state.vscdb.'));
-    } else if (ds.inBoth > 0) {
-      const kvNote = ds.duplicateKvBytes > 0 ? `${human(ds.duplicateKvBytes)} exact duplicate blobs` : `${human(ds.duplicateSessionBytes)} in files holding those chats`;
+    } else if (ds.inBoth.total > 0) {
+      const kvNote = ds.duplicateKvBytes > 0
+        ? `${human(ds.duplicateKvBytes)} blobs with same key and size (${ds.duplicateKvKeys.toLocaleString()} keys)`
+        : `${human(ds.duplicateSessionBytes)} in overlapping session files`;
       const sharedNote = ds.sharedBlocks ? ' (note: some blocks are shared on this volume)' : '';
-      o.push(`  ${s.yellow(`${human(ds.duplicateKvBytes > 0 ? ds.duplicateKvBytes : ds.duplicateSessionBytes).padStart(8)}`)}  Cursor / Grok Build: ${ds.inBoth} of ${ds.totalOldChats} chats are in both stores (${kvNote})${sharedNote}.`);
-      if (ds.onlyInOld > 0) o.push(`            ${s.bold(`${ds.onlyInOld} chats exist only in the old copy (state.vscdb).`)} Do not delete state.vscdb. No safe vendor fix for the double copy yet.`);
-      else if (ds.unreadableNew === 0 && ds.changedFormatNew === 0) o.push(s.dim('            All old chat IDs appear in the new store; state.vscdb still holds settings and metadata. No safe vendor fix yet.'));
-      if (ds.onlyInNew > 0) o.push(s.dim(`            ${ds.onlyInNew} newer chat${ds.onlyInNew === 1 ? '' : 's'} (${human(ds.onlyNewSessionBytes)}) exist only in Grok Build sessions.`));
-      if (ds.unreadableNew > 0 || ds.changedFormatNew > 0) o.push(s.dim(`            ${ds.unreadableNew + ds.changedFormatNew} Grok session DB(s) could not be read or changed format; counts are lower bounds.`));
+      const subNote = ds.inBoth.subagents > 0 ? `, including ${ds.inBoth.subagents} subagents` : '';
+      o.push(`  ${s.yellow(`${human(ds.duplicateSessionBytes > 0 ? ds.duplicateSessionBytes : ds.duplicateKvBytes).padStart(8)}`)}  Cursor / Grok Build: ${plural(ds.inBoth.withMessages, 'chat')} with messages${ds.inBoth.unclear > 0 ? ` (+${ds.inBoth.unclear} unclear)` : ''} in both stores${subNote} (${kvNote})${sharedNote}.`);
+      const onlyBits = [];
+      if (ds.onlyInOld.withMessages > 0) onlyBits.push(`${plural(ds.onlyInOld.withMessages, 'chat')} with messages`);
+      if (ds.onlyInOld.unclear > 0) onlyBits.push(`${ds.onlyInOld.unclear} unclear`);
+      if (onlyBits.length) {
+        o.push(`            ${s.bold(`${onlyBits.join(' and ')} exist only in state.vscdb.`)} Do not delete state.vscdb. No safe vendor fix for the double copy yet.`);
+      } else if (ds.unreadableNew === 0 && ds.changedFormatNew === 0) {
+        o.push(s.dim('            No chats with messages or unclear entries exist only in state.vscdb; it still holds settings and metadata. No safe vendor fix yet.'));
+      }
+      if (ds.oldChats.empty > 0) o.push(s.dim(`            ${ds.oldChats.empty} empty old-store IDs (drafts/headers with no messages) were not counted as chats.`));
+      if (ds.bubbleCompare?.fewerInNew > 0) {
+        o.push(`            ${s.yellow('!')} ${plural(ds.bubbleCompare.fewerInNew, 'shared chat')} ha${ds.bubbleCompare.fewerInNew === 1 ? 's' : 've'} fewer messages in the new store than in state.vscdb.`);
+      } else if (ds.bubbleCompare && !ds.bubbleCompare.newStoreUsesBubbleId) {
+        o.push(s.dim(`            Per-chat message counts could not be compared across stores (${ds.bubbleCompare.cannotCompare} shared IDs; new store does not use bubbleId keys).`));
+      }
+      if (ds.onlyInNew > 0) o.push(s.dim(`            ${plural(ds.onlyInNew, 'newer session')} (${human(ds.onlyNewSessionBytes)}) exist only in Grok Build sessions.`));
+      if (ds.unreadableNew > 0 || ds.changedFormatNew > 0) o.push(s.dim(`            ${ds.unreadableNew + ds.changedFormatNew} Grok session DB(s) could not be read or changed format (excluded from "only in state.vscdb" counts).`));
     } else {
-      o.push(s.dim(`  No overlapping chat IDs found between Cursor (${ds.totalOldChats}) and Grok Build (${ds.onlyInNew}).`));
+      o.push(s.dim(`  No overlapping chat IDs found between Cursor (${ds.oldChats.withMessages} with messages, ${ds.oldChats.unclear} unclear) and Grok Build (${ds.onlyInNew}).`));
     }
   }
   if (r.agents.length) {
-    head('Coding agents', 'measured by size only, never opened');
+    head('Coding agents', 'sizes by metadata; SQLite headers, Cursor/Grok DB keys, and IDE extension lists read-only; never chat text');
     for (const a of r.agents.slice(0, top)) {
       const status = a.blocked ? s.dim(a.blocked) : a.cannotRecreate ? s.yellow('reclaimable (cannot be recreated)') : s.green('reclaimable');
       o.push(`  ${size(a.allocated)}  ${cut(a.tool, 14)} ${cut(a.what, 38)} ${status}`);

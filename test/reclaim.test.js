@@ -462,22 +462,43 @@ test('a blob another app links to is not unreferenced', (t) => {
   assert.equal(JSON.parse(run(home, ['--json']).stdout).unreferenced.length, 0);
 });
 
-test('scan, shrink dry run and reclaim never open agent files, and no output carries their contents', (t) => {
+test('file-open trace: scan opens only Cursor/Grok DBs read-only (never transcripts) and no output leaks contents', (t) => {
   if (process.platform !== 'linux' || spawnSync('strace', ['-V']).error) return t.skip('needs strace');
   const home = fixture(t);
   const bin = new URL('../bin/deadweights.js', import.meta.url).pathname;
-  const traced = (args) => {
+  // Add a Cursor state.vscdb and Grok session.sqlite alongside transcripts so the trace covers DB reads too.
+  const cDb = path.join(home, '.config/Cursor/User/globalStorage/state.vscdb');
+  const gDb = path.join(home, '.grok/agent-host-daemon/sessions/c1/session.sqlite');
+  fs.mkdirSync(path.dirname(cDb), { recursive: true });
+  fs.mkdirSync(path.dirname(gDb), { recursive: true });
+  const hasSqlite = !spawnSync('sqlite3', ['--version']).error;
+  if (hasSqlite) {
+    spawnSync('sqlite3', ['-batch', cDb], { input: "CREATE TABLE cursorDiskKV (key TEXT PRIMARY KEY, value BLOB); INSERT INTO cursorDiskKV VALUES ('bubbleId:c1:b1', 'CANARY-DB-TEXT');\n", encoding: 'utf8' });
+    spawnSync('sqlite3', ['-batch', gDb], { input: "CREATE TABLE cursorDiskKV (key TEXT PRIMARY KEY, value BLOB); INSERT INTO cursorDiskKV VALUES ('agentKv:blob:k1', 'CANARY-DB-TEXT');\n", encoding: 'utf8' });
+  }
+  const traced = (args, allowDbReadOnly) => {
     const log = path.join(home, 'trace.log');
     const r = spawnSync('strace', ['-f', '-e', 'trace=open,openat,openat2', '-o', log, process.execPath, bin, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, DEADWEIGHTS_HOME: `${home}/.dw` } });
     assert.equal(r.status, 0, r.stderr);
-    const opened = fs.readFileSync(log, 'utf8').split('\n').filter((l) => /\.claude|\.codex|Cursor|_npx/.test(l) && !/O_DIRECTORY|ENOENT/.test(l));
-    assert.deepEqual(opened, [], `opened agent files during ${args.join(' ')}`);
+    const lines = fs.readFileSync(log, 'utf8').split('\n').filter((l) => /\.claude|\.codex|Cursor|\.grok|_npx/.test(l) && !/O_DIRECTORY|ENOENT/.test(l));
+    const openedPaths = [];
+    for (const l of lines) {
+      const m = l.match(/"([^"]+)"/);
+      if (m) openedPaths.push({ path: m[1], line: l });
+    }
+    const disallowed = openedPaths.filter(({ path: p, line }) => {
+      if (allowDbReadOnly && (p.endsWith('state.vscdb') || p.endsWith('session.sqlite'))) {
+        return /O_WRONLY|O_RDWR|O_CREAT/.test(line);
+      }
+      return true;
+    });
+    assert.deepEqual(disallowed, [], `unexpected agent file opens during ${args.join(' ')}: ${JSON.stringify(disallowed)}`);
     return r;
   };
-  const r = traced(['--json']);
-  const dry = traced(['shrink', '--dry-run', '--json']);
+  const r = traced(['--json'], true);
+  const dry = traced(['shrink', '--dry-run', '--json'], false);
   const ids = selectAll(home).map((i) => i.id).join(',');
-  const reclaimed = traced(['reclaim', '--select', ids, '--yes', '--json', '--hardlink']);
+  const reclaimed = traced(['reclaim', '--select', ids, '--yes', '--json', '--hardlink'], false);
   const all = r.stdout + dry.stdout + run(home, ['--all']).stdout + run(home, ['shrink', '--dry-run']).stdout + reclaimed.stdout
     + fs.readdirSync(path.join(home, '.dw/transactions')).map((f) => fs.readFileSync(path.join(home, '.dw/transactions', f), 'utf8')).join('');
   assert.ok(!all.includes('CANARY'));

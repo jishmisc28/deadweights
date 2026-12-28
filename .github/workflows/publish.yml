@@ -1,12 +1,9 @@
 name: publish
 
-# Prepared for npm trusted publishing from GitHub Actions with provenance.
-# Do not run until the owner approves making the repository public and publishing.
-# In npm package settings, configure this repository and workflow as a trusted publisher.
+# Manual-only staged publish workflow.
+# Stages deadweights on npm using npm 11.18.0; a human then approves it on npm.
 on:
   workflow_dispatch:
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -19,8 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.14.0'
           registry-url: https://registry.npmjs.org
       - run: npm test
       - run: npm pack --dry-run
-      - run: npm publish --provenance --access public
+      - run: npx -y npm@11.18.0 stage publish --access public

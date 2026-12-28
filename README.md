@@ -8,26 +8,32 @@ npx deadweights
 
 ![Real read-only scan on a Mac](docs/media/first-screen.png)
 
-**The scan changes nothing. No account, no telemetry.** It has no runtime dependencies, makes no network calls, and never reads chat titles or message text. Only `reclaim`, `compact`, `shrink`, `undo` and `purge` change files, and only after you choose them.
+**The scan changes nothing in your tools or files. No account, no telemetry.** It has no runtime dependencies, makes no network calls, and never reads chat titles or message text. To report database free space, double storage, and active IDE profiles, the scan opens Cursor `state.vscdb`, Grok Build `session.sqlite`, SQLite headers (first 100 bytes), and IDE `extensions.json`/`storage.json`/`argv.json` read-only (IDs, key names, counts, and sizes only) and records folder-size totals to `~/.local/state/deadweights/scans.json` to track growth. Only `reclaim`, `compact`, `shrink`, `undo` and `purge` touch your files, and only after you choose them.
 
 ## Before you delete that huge Cursor file, check it
 
 After Cursor's 30 November rename and new Agents Window migration (confirmed by staff on 18 December), older chats were copied into Grok Build's `sessions/` folder while the originals stayed in `state.vscdb`. People online are told to delete `state.vscdb` to get space back.
 
-On a real Mac, `deadweights` checked chat IDs and key counts (never chat text) and found **595 of 1,201 chats** stored in both places (**4.66 GB** of exact duplicate blobs, inside 5.56 GB of session files) and **606 chats that exist only in `state.vscdb`**. Deleting `state.vscdb` would permanently lose half the chat history. There is no safe vendor fix for the double copy yet.
+On a real Mac, `deadweights` opened `state.vscdb` and Grok Build's `session.sqlite` files read-only (IDs, key names, counts, and byte lengths only, never titles or message text) and measured:
+
+- **594 chats with messages** (including 268 subagents) plus 1 unclear entry exist in both stores, occupying **5.56 GB** of Grok Build session files and **4.24 GB** of `agentKv:blob:*` rows with the same key and size in both stores (5,001 of 5,001 checked in-process matched SHA-256 identically in both stores and matched the hash in the key name).
+- **57 chats with messages** plus **75 unclear** entries (no `bubbleId` rows, but `composerData` > 4,096 bytes or a matching `agent-transcripts` filename) exist **only in `state.vscdb`**. Another 474 old-store IDs are empty drafts/headers and are not counted as chats.
+- Grok Build `session.sqlite` files do not use `bubbleId:` keys, so per-chat message counts could not be compared across stores.
+
+Deleting `state.vscdb` would permanently lose those unmigrated chats and settings. There is no safe vendor fix for the double copy yet.
 
 ## What it covers
 
 | Area | What `deadweights` does | Safe recovery |
 |---|---|---|
-| **Cursor / Grok Build double storage** | Compares chat IDs and key counts read-only (never chat text) and checks APFS block sharing | Warns what exists only in `state.vscdb`; never touches `state.vscdb` |
+| **Cursor / Grok Build double storage** | Opens `state.vscdb` and `session.sqlite` read-only for chat IDs, key names, counts, and sizes (never chat text) and checks APFS block sharing | Warns what exists only in `state.vscdb`; never touches `state.vscdb` |
 | **IDE superseded extensions** | Reads default + all `User/profiles/` `extensions.json` for VS Code, Cursor, Windsurf (fails closed if any profile list is unreadable) | Quarantines unused old versions with byte-exact undo (space returns after `purge`) |
 | **Closed SQLite databases** | Reads 100-byte headers only for free pages; `deadweights compact` runs `VACUUM INTO` on a copy and proves integrity, schema, pragmas, row counts and table hashes | Swaps atomically, keeps original in quarantine for byte-exact undo (space returns after `purge`) |
 | **Claude Code & Codex old sessions** | `deadweights shrink` compresses idle closed `.jsonl` files in place on macOS APFS (`ditto --hfsCompression`) | Verifies full SHA-256 and real blocks freed; byte-exact undo |
 | **Caches, logs, recordings & downloads** | Finds 14-day idle caches/logs, unfinished model downloads, and Antigravity browser recordings (marked cannot be recreated) | Quarantines with byte-exact undo (space returns after `purge`) |
 | **Local AI models** | Scans Ollama, LM Studio, Hugging Face, PyTorch Hub, ModelScope, ComfyUI, oMLX, MTPLX, mlx-serve | Replaces byte-identical duplicates with copy-on-write clones after full SHA-256, with undo |
 | **App-managed bulk** | Surfaces Claude Desktop Cowork VM (`vm_bundles`) and Cursor `Developer: GC Agent KV Blobs` with exact menu steps and free-space checks | Listed separately as "The app can do this"; never added to `deadweights` reclaimable totals |
-| **Growth & processes** | Saves folder sizes only (no paths) to show what grew since your last scan; lists running AI processes and abandoned MCP servers | `deadweights ps` / `stop <pid>` (requires typing the pid) |
+| **Growth & processes** | Saves folder sizes only (no paths) to `~/.local/state/deadweights/scans.json` to show what grew; lists running AI processes and abandoned MCP servers | `deadweights ps` / `stop <pid>` (requires typing the pid) |
 
 | Command | |
 |---|---|
@@ -41,7 +47,7 @@ On a real Mac, `deadweights` checked chat IDs and key counts (never chat text) a
 | `deadweights purge <id>` | Permanently delete quarantined originals so disk space returns |
 | `deadweights history` | Past transactions and what can still be undone |
 
-> **Status: 0.1.0.** Tested on Linux (ext4, btrfs) and macOS (Apple Silicon, APFS) with 112 automated tests, 2,500+ random apply/undo rounds, 200 shrink/undo rounds, and 200 SQLite compact/undo rounds. Built with AI assistance; every safety claim is backed by tests in [docs/testing.md](docs/testing.md) and known limits are documented in [docs/design.md](docs/design.md). Windows is not supported yet (read-only Windows support is next).
+> **Status: 0.1.0.** Tested on Linux (ext4, btrfs) and macOS (Apple Silicon, APFS) with automated tests, 2,500+ random apply/undo rounds, 200 shrink/undo rounds, and 200 SQLite compact/undo rounds. Built with AI assistance; every safety claim is backed by tests in [docs/testing.md](docs/testing.md) and known limits are documented in [docs/design.md](docs/design.md). Windows is not supported yet (read-only Windows support is next).
 
 ## Compact closed SQLite databases without deleting chats
 
@@ -61,8 +67,8 @@ On a Mac with APFS, `deadweights shrink --dry-run` finds idle Claude Code and Co
 - Undo writes a plain copy back and checks it.
 - macOS's compressor can decline a file that will not shrink enough. `shrink` verifies the compressed flag and block count, so the file is left as it was and the result says it was not compressed.
 - Files that are open, changed in the last 7 days, smaller than 16 kB, over 4 GiB, already compressed, read-only, hard-linked, or on a non-APFS disk are left alone with the reason.
-- SQLite databases, including Cursor's `state.vscdb`, are left alone. Their size is reported and the message points to the vendor's own repair or compaction fix.
-- `shrink` may read the bytes of files you chose only to compress and hash them. It never parses, prints or stores their contents, and the scan opens no agent file.
+- SQLite databases, including Cursor's `state.vscdb`, are left alone by `shrink`. Their size is reported and the message points to the vendor's own repair or compaction fix.
+- `shrink` reads the bytes of files you chose only to compress and hash them. It never parses, prints or stores their contents.
 
 Supported for `shrink`: Claude Code sessions (`~/.claude/projects`) and Codex sessions (`~/.codex/sessions`, `~/.codex/archived_sessions`). Other agents are scanned and reported, but not shrunk until they have resume proof.
 
@@ -83,7 +89,7 @@ On test folders, predicted savings came within 0.2% of what the disk reported. S
 |---|---|---|---|
 | Old session (APFS) | Compressed copy verified byte for byte and swapped in. Every byte still reads the same | At once, real blocks saved | Writes a plain copy again and checks it. Needs the space |
 | Duplicate model | Replaced with a copy-on-write clone (APFS, btrfs, XFS). Every app keeps its own path and an independent file | At once | Writes a separate copy again and checks it. Needs the space |
-| Unfinished download, or a cache or log unchanged for 14 days | Moved to quarantine | When you `purge` | Moved back |
+| Unfinished download, superseded extension, or a cache/log unchanged for 14 days | Moved to quarantine | When you `purge` | Moved back |
 | Unreferenced blob | Moved to quarantine. `purge` refuses if it may be your last copy | When you `purge` | Moved back |
 | Process | Asked to exit, one at a time, after you type its pid | At once | **None** |
 
@@ -94,11 +100,15 @@ On disks that cannot clone, such as ext4, duplicates are only reported unless yo
 - At every step of a replacement or shrink, the file's path holds the complete, correct contents. The swap is one atomic rename.
 - Each step is written to a journal and flushed first. The tests kill the program at every point, then check that nothing was lost and undo still works.
 - Files that are open, just changed, locked, read-only or owned by someone else are left alone, with the reason.
-- Chat transcripts are never opened by the scan. `shrink` reads only the bytes of the files you selected, to compress and hash them; a test traces every file each command opens to prove it.
+- The scan opens Cursor `state.vscdb`, Grok Build `session.sqlite`, SQLite headers (100 bytes), and IDE `extensions.json`/`storage.json`/`argv.json` read-only for IDs, key names, counts, and sizes, and leaves no new `-wal` or `-shm` files behind. It never opens chat transcripts or reads titles or message text. A file-open trace test checks the exact list of files opened.
 - If you edit a file after shrinking it, undo leaves your edit alone.
 - Command lines can hold API keys, so they are never shown or stored.
 
-[How it works, and its known limits](docs/design.md) · [What was tested](docs/testing.md) · [Independent review](docs/safety-review.md)
+## Known limits
+
+- Extension cleanup checks default and `User/profiles/` extension lists and `argv.json`, but does not see `--extensions-dir` or `--user-data-dir` launch flags, Insiders editions, or portable installs.
+- Windows is not supported yet.
+- See [docs/design.md](docs/design.md), [docs/testing.md](docs/testing.md), and [docs/safety-review.md](docs/safety-review.md) for full details.
 
 ## Where it looks
 
@@ -129,7 +139,7 @@ The first scan hashes possible duplicates for up to 40 seconds and remembers the
 | Free space did not go up on a Mac | Time Machine snapshots can hold the old blocks until they expire |
 | "An earlier reclaim was interrupted" | Your files are intact. The next `reclaim`, `shrink` or `undo` tidies up |
 
-State lives in `~/.local/state/deadweights`. Do not delete it while anything is in quarantine.
+State lives in `~/.local/state/deadweights` (including `scans.json`, which stores folder totals for growth tracking, and quarantine/journals). Do not delete it while anything is in quarantine.
 
 ## Other tools
 

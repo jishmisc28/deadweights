@@ -14,8 +14,8 @@
     "bench": "node scripts/bench.js",
     "demo": "node scripts/fixture.js"
   },
-  "keywords": ["ollama", "huggingface", "lm-studio", "gguf", "claude-code", "codex", "disk-usage", "deduplicate", "local-llm", "cli"],
+  "keywords": ["ollama", "huggingface", "lm-studio", "gguf", "claude-code", "codex", "cursor", "grok-build", "disk-usage", "deduplicate", "local-llm", "cli"],
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/jishmisc28/deadweights.git" },
-  "publishConfig": { "access": "public", "provenance": true }
+  "publishConfig": { "access": "public" }
 }
