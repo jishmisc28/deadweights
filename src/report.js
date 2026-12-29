@@ -67,7 +67,7 @@ export function buildFindings(r) {
         : `${plural(bothUnc, 'session')} that may hold messages`;
       const safetyBits = [];
       if (onlySummary) safetyBits.push(`Do not delete state.vscdb (${onlySummary} exist only there)`);
-      else safetyBits.push('Do not delete state.vscdb (it still holds settings and metadata)');
+      else safetyBits.push('Do not delete state.vscdb (it still holds other app data)');
       if (fewer > 0) safetyBits.push(`${plural(fewer, 'shared chat')} ha${fewer === 1 ? 's' : 've'} fewer messages in the new copy`);
       if (ds.unverifiedInNew?.total > 0) safetyBits.push(`${ds.unverifiedInNew.total} new session file(s) could not be read`);
       safetyBits.push('Cursor does not have a safe way to remove the extra copy yet.');
@@ -152,7 +152,7 @@ export function buildFindings(r) {
       list.push({
         bytes: curVa.bytes,
         headline: 'Cursor: chat database (state.vscdb)',
-        safety: `Holds all your chats and settings (do not delete it). GC removes unused KV blobs only (needs ~${human(curVa.needFreeBytes)} free).`,
+        safety: `Holds your chats and other app data (do not delete it). GC removes unused KV blobs only (needs ~${human(curVa.needFreeBytes)} free).`,
         next: 'in Cursor: Developer: GC Agent KV Blobs (Delete Old Chats is permanent)',
         kind: 'warning',
       });
@@ -246,7 +246,7 @@ export function render(r, { all = false } = {}) {
       if (onlyBits.length) {
         o.push(`            ${s.bold(`${onlyBits.join(' and ')} exist only in state.vscdb.`)} Do not delete state.vscdb. No safe vendor fix for the double copy yet.`);
       } else if (ds.unreadableNew === 0 && ds.changedFormatNew === 0) {
-        o.push(s.dim('            No chats with messages or unclear entries exist only in state.vscdb; it still holds settings and metadata. No safe vendor fix yet.'));
+        o.push(s.dim('            No chats with messages or unclear entries exist only in state.vscdb; it still holds other app data. No safe vendor fix yet.'));
       }
       if (ds.oldChats.empty > 0) o.push(s.dim(`            ${ds.oldChats.empty} empty old-store IDs (drafts/headers with no messages) were not counted as chats.`));
       if (ds.bubbleCompare?.fewerInNew > 0) {

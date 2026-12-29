@@ -533,3 +533,43 @@ test('first screen handles non-clone volumes, --hardlink wording, --share consis
     assert.ok(!/sess$|f$/.test(line.trim()), `word split across lines: ${line}`);
   }
 });
+
+test('state.vscdb wording says chats and other app data, never claiming editor settings', async () => {
+  const { buildFindings, render } = await import('../src/report.js');
+  const base = {
+    version: '0.1.2', tookMs: 10, agents: [], processes: [], processesAvailable: false,
+    duplicates: [], partials: [], unreferenced: [], models: [], roots: [], warnings: [],
+    totals: { modelFiles: 0, logical: 0, allocated: 0, heldAlone: 0, agentAllocated: 0, agentSharedSaved: 0, processRss: 0 },
+    reclaimable: { duplicates: 0, partials: 0, agents: 0, unverifiedDuplicates: 0 },
+    doubleStorage: null, vendorActions: [],
+  };
+
+  // 1. Pre-rename Cursor (no Grok Build double storage)
+  const preRename = buildFindings({
+    ...base,
+    vendorActions: [{ tool: 'Cursor / Grok Build', bytes: 200e6, needFreeBytes: 400e6 }],
+  });
+  assert.equal(preRename.length, 1);
+  assert.match(preRename[0].safety, /chats and other app data/);
+  assert.ok(!/settings/i.test(preRename[0].safety));
+
+  // 2. Complete migration (0 chats only in state.vscdb) — both default screen and --all
+  const completeDs = {
+    status: 'verified', state: 'complete', sharedBlocks: false,
+    cursorAlloc: 100e6, grokAlloc: 100e6,
+    oldChats: { withMessages: 2, unclear: 0, empty: 0, subagents: 0, total: 2 },
+    inBoth: { withMessages: 2, unclear: 0, empty: 0, subagents: 0, total: 2 },
+    onlyInOld: { withMessages: 0, unclear: 0, empty: 0, subagents: 0, total: 0 },
+    unverifiedInNew: { withMessages: 0, unclear: 0, empty: 0, subagents: 0, total: 0 },
+    bubbleCompare: { match: 0, fewerInNew: 0, moreInNew: 0, cannotCompare: 2, newStoreUsesBubbleId: false },
+    onlyInNew: 0, emptyInNew: 0, unreadableNew: 0, changedFormatNew: 0,
+    duplicateSessionBytes: 50e6, onlyNewSessionBytes: 0, duplicateKvKeys: 0, duplicateKvBytes: 0,
+  };
+  const completeFindings = buildFindings({ ...base, doubleStorage: completeDs });
+  assert.match(completeFindings[0].safety, /other app data/);
+  assert.ok(!/settings/i.test(completeFindings[0].safety));
+
+  const allText = render({ ...base, doubleStorage: completeDs }, { all: true });
+  assert.match(allText, /other app data/);
+  assert.ok(!/settings/i.test(allText));
+});

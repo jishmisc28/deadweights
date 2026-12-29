@@ -1,6 +1,6 @@
 # Can I delete Cursor's `state.vscdb`?
 
-**No.** On a real Mac measured after Cursor's 30 November rename and Agents Window migration, `state.vscdb` still holds chats with messages that do not exist in Grok Build's `sessions/` folder, along with editor settings and metadata. Deleting `state.vscdb` permanently deletes those chats.
+**No.** On a real Mac measured after Cursor's 30 November rename and Agents Window migration, `state.vscdb` still holds chats with messages that do not exist in Grok Build's `sessions/` folder, along with other app data (`ItemTable` holds 1,489 app-state, auth, extension-secret, and UI preference keys). Deleting `state.vscdb` permanently deletes those chats and app data.
 
 ## What was measured
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-29)
+
+- **Accurate `state.vscdb` wording:** describe `state.vscdb` as holding chats and other app data rather than editor settings (user settings live in `settings.json`; `ItemTable` holds app-state, auth, extension-secret, and UI preference keys), with a regression test covering all three report paths.
+
 ## 0.1.1 (2026-12-28)
 
 - **First-screen and ext4 fixes:** show held-back duplicate models on non-clone volumes (ext4) with the `--hardlink` choice and warning; fix `--hardlink` wording so undo is described accurately (works until either file is edited); align `--share` with the main scan and use OS-neutral wording on Linux; wrap terminal lines cleanly at spaces.
