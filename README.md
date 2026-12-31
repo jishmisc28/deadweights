@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/jishmisc28/deadweights/blob/main/LICENSE)
 [![Node 20+](https://img.shields.io/badge/node-20+-brightgreen.svg)](https://nodejs.org/)
 
-deadweights shows how much disk space AI coding tools and local models use on your computer, and which part is safe to clear. The scan changes none of your files, and most changes can be undone until you purge or edit them.
+deadweights frees disk space left behind by AI coding tools and local models: stale Cursor `state.vscdb.backup` files (verified against live chats), old IDE extensions, duplicate models, idle caches, closed SQLite free pages, and old APFS sessions. The scan changes none of your files, and most changes can be undone until you purge or edit them.
 
 ```bash
 npx deadweights
@@ -83,6 +83,7 @@ In total
 
 | What | What you can do | Can it be undone? |
 |---|---|---|
+| Cursor `state.vscdb.backup` | Quarantine after proving live `state.vscdb` is healthy and holds every chat (`reclaim`); [Can I delete `state.vscdb.backup`?](https://github.com/jishmisc28/deadweights/blob/main/docs/CURSOR_STATE_VSCDB_BACKUP.md) | Yes, until `purge` |
 | Duplicate local AI models | Share one copy via clone (`reclaim`) or `--hardlink` on ext4 | Yes for clones; yes for hard links until either file is edited |
 | Old IDE extensions | Quarantine versions unused by any profile (`reclaim`) | Yes, until `purge` |
 | Caches, logs, partial downloads, recordings | Quarantine caches/logs idle 14 days, partials idle 24 hours, or recordings (`reclaim`) | Yes, until `purge` |
@@ -94,7 +95,7 @@ In total
 
 ## Is it safe?
 
-- **Read-only scan:** opens Cursor `state.vscdb`, Grok Build `session.sqlite`, and IDE extension lists read-only for IDs, key names, counts, and sizes (`compact` reads 100-byte SQLite headers), and writes totals and hashes to `~/.local/state/deadweights/`. Never opens chat transcripts or reads titles, messages, or credentials, and never prints or stores command lines ([details](https://github.com/jishmisc28/deadweights/blob/main/docs/design.md)).
+- **Read-only scan:** opens Cursor `state.vscdb`, `state.vscdb.backup`, Grok Build `session.sqlite`, and IDE extension lists read-only for IDs, key names, counts, and sizes (`compact` reads 100-byte SQLite headers), and writes totals and hashes to `~/.local/state/deadweights/`. Never opens chat transcripts or reads titles, messages, or credentials, and never prints or stores command lines ([details](https://github.com/jishmisc28/deadweights/blob/main/docs/design.md)).
 - **Journaled atomic swaps:** writes a flushed journal first; crash tests kill it at every step.
 - **Full SHA-256 checks:** hashes duplicates and shrunk sessions in full before replacing anything.
 - **Skips busy files:** leaves open, recent, read-only, and other users' files alone with the reason.

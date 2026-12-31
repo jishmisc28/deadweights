@@ -487,7 +487,7 @@ test('file-open trace: scan opens only Cursor/Grok DBs read-only (never transcri
       if (m) openedPaths.push({ path: m[1], line: l });
     }
     const disallowed = openedPaths.filter(({ path: p, line }) => {
-      if (allowDbReadOnly && (p.endsWith('state.vscdb') || p.endsWith('session.sqlite'))) {
+      if (allowDbReadOnly && (p.endsWith('state.vscdb') || p.endsWith('state.vscdb.backup') || p.endsWith('session.sqlite'))) {
         return /O_WRONLY|O_RDWR|O_CREAT/.test(line);
       }
       return true;

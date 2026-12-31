@@ -81,6 +81,33 @@ export function buildFindings(r) {
     }
   }
 
+  // 1b. Cursor state.vscdb.backup (Cursor only; offered only after proving live DB is healthy and nothing exists only in backup).
+  for (const a of r.agents) {
+    if (a.kind !== 'backup') continue;
+    const bc = a.backupCheck;
+    if (!a.blocked && bc?.safe) {
+      const checkedNote = bc.backupChatsWithMessages > 0
+        ? `all ${plural(bc.backupChatsWithMessages, 'chat')} with messages are in the live database`
+        : 'no chats exist only in the backup';
+      list.push({
+        bytes: a.frees ?? a.allocated,
+        headline: 'Cursor: old database backup (state.vscdb.backup)',
+        safety: `Checked against live state.vscdb (${checkedNote}). Safe to move to quarantine with undo; space returns after \`deadweights purge <id>\`.`,
+        next: 'deadweights reclaim',
+        kind: 'reclaim',
+      });
+    } else {
+      const isRunning = /is running/i.test(a.blocked || '');
+      list.push({
+        bytes: a.allocated,
+        headline: 'Cursor: old database backup (state.vscdb.backup) - held back',
+        safety: `Not offered: ${a.blocked}. Do not delete it until this is resolved.`,
+        next: isRunning ? 'quit Cursor, then run `deadweights`' : 'keep state.vscdb.backup (run `deadweights --all` for details)',
+        kind: 'warning',
+      });
+    }
+  }
+
   // 2. Old IDE extension versions (verified across all profiles).
   for (const a of r.agents) {
     if (a.kind !== 'superseded') continue;
@@ -134,7 +161,7 @@ export function buildFindings(r) {
   }
 
   // 5. Idle caches, logs, recordings, or unfinished downloads.
-  const otherReclaim = rc.partials + r.agents.filter((a) => !a.blocked && a.kind !== 'superseded').reduce((n, a) => n + a.allocated, 0);
+  const otherReclaim = rc.partials + r.agents.filter((a) => !a.blocked && a.kind !== 'superseded' && a.kind !== 'backup').reduce((n, a) => n + (a.frees ?? a.allocated), 0);
   if (otherReclaim >= 1024 * 1024) {
     list.push({
       bytes: otherReclaim,

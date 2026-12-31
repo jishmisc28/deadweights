@@ -12,7 +12,7 @@ const RUNTIMES = [
 ];
 const AGENTS = [
   ['claude', /(^|\/)claude( |$)|@anthropic-ai\/claude-code|\/claude\/versions\//], ['claude', /Claude\.app\//], ['codex', /(^|\/)codex( |$)|@openai\/codex|Codex\.app\//],
-  ['gemini', /(^|\/)gemini( |$)|@google\/gemini-cli/], ['cursor', /Cursor\.app\/|(^|\/)cursor(-agent)?( |$)|\/cursor\/cursor/], ['windsurf', /Windsurf\.app\/|(^|\/)windsurf( |$)/],
+  ['gemini', /(^|\/)gemini( |$)|@google\/gemini-cli/], ['cursor', /Cursor\.app\/|(^|\/)cursor(-agent)?( |$)|\/cursor\/cursor|Cursor-[^/\s]*\.AppImage/i], ['windsurf', /Windsurf\.app\/|(^|\/)windsurf( |$)/],
   ['code', /Visual Studio Code\.app\/|(^|\/)code( |$)|\/share\/code\//], ['opencode', /(^|\/)opencode( |$)/], ['trae', /Trae\.app\/|(^|\/)trae( |$)/], ['kiro', /Kiro\.app\/|(^|\/)kiro( |$)/],
   ['antigravity', /Antigravity\.app\/|(^|\/)antigravity( |$)/], ['aider', /(^|\/)aider( |$)/], ['goose', /(^|\/)goosed?( |$)/], ['grok', /(^|\/)grok( |$)|Grok(?: Build)?\.app\/|\/\.grok\/agent-host-daemon\//],
 ];

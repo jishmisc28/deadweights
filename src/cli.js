@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { scan } from './scan.js';
 import { buildFindings, render, shown, style, age } from './report.js';
@@ -86,8 +87,9 @@ export function reclaimItems(r) {
   }
   for (const p of r.partials) if (!p.blocked) items.push({ id: p.id, kind: 'quarantine', what: 'unfinished download', paths: p.paths, newestMs: p.newestMs, frees: p.frees, label: `Unfinished download  ${clean(p.model ?? 'name unknown')} (${p.tool})`, detail: `last changed ${age(p.newestMs)}` });
   for (const a of r.agents) if (!a.blocked) items.push({
-    id: a.id, kind: 'quarantine', what: `${a.tool} ${a.what}`, paths: a.paths ?? [a.path], newestMs: a.newestMs, frees: a.allocated,
+    id: a.id, kind: 'quarantine', what: `${a.tool} ${a.what}`, paths: a.paths ?? [a.path], newestMs: a.newestMs, frees: a.frees ?? a.allocated,
     cannotRecreate: !!a.cannotRecreate,
+    ...(a.kind === 'backup' && { verifyBackup: { globalStorageDir: path.dirname(a.path) } }),
     label: `${a.tool} ${a.what}`,
     detail: a.cannotRecreate ? `${tilde(a.path)} · cannot be recreated` : tilde(a.path),
   });

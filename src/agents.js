@@ -11,6 +11,7 @@
 // outerarc-ai/agent-sweep (Apache-2.0). See NOTICE.md.
 import fs from 'node:fs';
 import path from 'node:path';
+import { inspectCursorBackup } from './cursor-backup.js';
 import { privateBytes, volume } from './platform.js';
 import { home, isMac, lstat, readJson, shortId } from './util.js';
 
@@ -77,7 +78,8 @@ export function agentEntries() {
 /** Sizes a tree from metadata alone. Hard links count once and symlinks are never followed. */
 export function measureTree(root, skipNames = null, { seen = new Set(), largeFiles = null } = {}) {
   const t = { logical: 0, allocated: 0, files: 0, newestMs: 0, complete: true };
-  const skipSet = skipNames?.length ? new Set(skipNames) : null;
+  const norm = (s) => (isMac ? s.toLowerCase() : s);
+  const skipSet = skipNames?.length ? new Set(skipNames.map(norm)) : null;
   const visit = (p, isRoot = false) => {
     const st = lstat(p);
     if (!st) { t.complete = false; return; }
@@ -89,7 +91,7 @@ export function measureTree(root, skipNames = null, { seen = new Set(), largeFil
       let names;
       try { names = fs.readdirSync(p); } catch { t.complete = false; return; }
       for (const n of names) {
-        if (isRoot && skipSet?.has(n)) continue;
+        if (isRoot && skipSet?.has(norm(n))) continue;
         visit(path.join(p, n), false);
       }
     } else if (st.isFile()) {
@@ -249,7 +251,7 @@ export function agentPhysicalTotal(rawAllocated, largeFiles) {
   return { physical: Math.max(0, rawAllocated - sumSharedOvercount), sharedSaved: sumSharedOvercount };
 }
 
-const RECLAIMABLE = new Set(['cache', 'log', 'temp', 'media', 'superseded']);
+const RECLAIMABLE = new Set(['cache', 'log', 'temp', 'media', 'superseded', 'backup']);
 
 export function scanAgents({ idleDays, running, uses, now = Date.now(), withTotals = false }) {
   const out = [];
@@ -307,7 +309,48 @@ export function scanAgents({ idleDays, running, uses, now = Date.now(), withTota
       }
     }
 
-    const m = measureTree(a.path, a.skipNames, { seen, largeFiles });
+    // For Cursor globalStorage, inspect state.vscdb.backup separately (Cursor only; never *.corrupted*).
+    let skipNames = a.skipNames;
+    if (a.tool === 'Cursor' && a.what === 'global state and chat history' && st.isDirectory()) {
+      const b = inspectCursorBackup({ globalStorageDir: a.path, running, uses });
+      if (b) {
+        skipNames = [...(a.skipNames || []), 'state.vscdb.backup'];
+        const bSt = lstat(b.path);
+        if (bSt && b.allocated >= 65536) {
+          largeFiles.push({ path: b.path, dev: String(bSt.dev), size: b.logical, alloc: b.allocated, nlink: Number(bSt.nlink) });
+        }
+        out.push({
+          id: shortId('agent-backup', b.path),
+          tool: 'Cursor',
+          kind: 'backup',
+          what: 'old database backup (state.vscdb.backup)',
+          path: b.path,
+          paths: [b.path],
+          logical: b.logical,
+          allocated: b.allocated,
+          frees: b.frees,
+          files: 1,
+          newestMs: b.newestMs,
+          complete: true,
+          blocked: b.safe ? null : b.why,
+          backupCheck: {
+            safe: b.safe,
+            why: b.why,
+            backupChatsWithMessages: b.backupChatsWithMessages,
+            onlyInBackupWithMessages: b.onlyInBackupWithMessages,
+            missingBubbleKeys: b.missingBubbleKeys,
+            shorterBubbleKeys: b.shorterBubbleKeys,
+            missingComposerData: b.missingComposerData,
+            shorterInlineChats: b.shorterInlineChats,
+            missingHeaders: b.missingHeaders,
+            missingItemChatKeys: b.missingItemChatKeys,
+            missingRemote: b.missingRemote,
+          },
+        });
+      }
+    }
+
+    const m = measureTree(a.path, skipNames, { seen, largeFiles });
     if (!m.files) continue;
     const blocked = blockReason(a, m, a.path);
     out.push({

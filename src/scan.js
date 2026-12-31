@@ -204,7 +204,7 @@ export async function scan(opts = {}) {
       heldAlone: sum(files, (f) => f.priv ?? 0), agentAllocated: physicalAllocated, agentSharedSaved: sharedSaved, processRss: sum(procs.processes, (p) => p.rss),
     },
     reclaimable: {
-      duplicates: sum(good, (c) => c.frees ?? 0), partials: ready(partials, (p) => p.frees), agents: ready(agents, (a) => a.allocated),
+      duplicates: sum(good, (c) => c.frees ?? 0), partials: ready(partials, (p) => p.frees), agents: ready(agents, (a) => a.frees ?? a.allocated),
       unverifiedDuplicates: sum(maybe, (c) => c.frees ?? 0),
     },
     doubleStorage,

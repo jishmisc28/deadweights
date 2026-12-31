@@ -17,6 +17,7 @@ import { sha256File } from './hash.js';
 import { cloneFile, copyXattrs, fileFlags, freeBytes, isCompressedFlag, openFiles, privateBytes, probeCompression, sameXattrs, unusualMacMetadata } from './platform.js';
 import { measureTree } from './agents.js';
 import { COMPACT_MIN_FREE, compactBlockReason, compactToCopy, sqliteOpenHolder, sqliteSidecarName } from './compact.js';
+import { inspectCursorBackup } from './cursor-backup.js';
 import { scanProcesses } from './procs.js';
 import { SHRINK_DAYS, shrinkBlockReason } from './shrink.js';
 import { failpoint, fsyncDir, lstat, sameContentStamp, sameFile, sameInode, sameVersion, stamp, stateDir, uid } from './util.js';
@@ -408,6 +409,15 @@ async function quarantineOne(j, n, item, p) {
   const tree = measureTree(p);
   if (!tree.complete) skip('it could not be read completely');
   if (Math.floor(tree.newestMs) > Math.floor(item.newestMs)) skip('it changed since the scan');
+  if (item.verifyBackup) {
+    const procs = scanProcesses();
+    const recheck = inspectCursorBackup({
+      globalStorageDir: item.verifyBackup.globalStorageDir,
+      running: procs.available ? procs.running : null,
+      uses: procs.uses,
+    });
+    if (!recheck?.safe) skip(recheck?.why || 'backup failed pre-quarantine safety re-check');
+  }
   requireIdle(openFiles(), p, st);
   const holder = path.join(stateDir(), 'quarantine', j.id);
   fs.mkdirSync(holder, { recursive: true, mode: 0o700 });

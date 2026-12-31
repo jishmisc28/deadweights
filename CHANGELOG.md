@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 (2026-12-31)
+
+- **Cursor `state.vscdb.backup` recovery (Cursor only):** detects stale `state.vscdb.backup` files, compares them read-only against live `state.vscdb` by table names, chat IDs, key names, counts, and byte lengths (never reading chat titles or message text), and offers quarantined removal with undo only when Cursor and Grok Build are closed, live `state.vscdb` passes `PRAGMA integrity_check`, no `-wal`/`-shm`/`-journal` sidecars exist, and no chat or message exists only in the backup. Re-verifies all checks right before quarantine. Never offers `*.corrupted*` files.
+- **Docs:** added `docs/CURSOR_STATE_VSCDB_BACKUP.md` and updated README to lead with what `deadweights` frees.
+
 ## 0.1.2 (2026-12-29)
 
 - **Accurate `state.vscdb` wording:** describe `state.vscdb` as holding chats and other app data rather than editor settings (user settings live in `settings.json`; `ItemTable` holds app-state, auth, extension-secret, and UI preference keys), with a regression test covering all three report paths.
