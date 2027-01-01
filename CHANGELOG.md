@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (2027-01-01)
+
+- **Windows read-only support:** `deadweights`, `--all`, `--json`, and `--share` now run on native Windows (`win32`), scanning `%USERPROFILE%`, `%APPDATA%`, and `%LOCALAPPDATA%` for coding agents and local AI models with NTFS cluster-size estimation and no Perl dependency. Destructive commands (`reclaim`, `compact`, `shrink`, `undo`, `purge`, `stop`) refuse cleanly on Windows until Restart Manager open-file checks are built. Tested in CI on `windows-latest`.
+
 ## 0.2.0 (2026-12-31)
 
 - **Cursor `state.vscdb.backup` recovery (Cursor only):** detects stale `state.vscdb.backup` files, compares them read-only against live `state.vscdb` by table names, chat IDs, key names, counts, and byte lengths (never reading chat titles or message text), and offers quarantined removal with undo only when Cursor and Grok Build are closed, live `state.vscdb` passes `PRAGMA integrity_check`, no `-wal`/`-shm`/`-journal` sidecars exist, and no chat or message exists only in the backup. Re-verifies all checks right before quarantine. Never offers `*.corrupted*` files.

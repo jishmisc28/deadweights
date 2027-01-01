@@ -6,10 +6,20 @@ import crypto from 'node:crypto';
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 export const home = () => os.homedir();
 export const isMac = process.platform === 'darwin';
+export const isWin = process.platform === 'win32';
 export const uid = () => process.getuid?.() ?? -1;
+
+/** Physical disk allocation in bytes; falls back to 4 KiB NTFS clusters on Windows where st.blocks is absent. */
+export function allocBytes(st) {
+  if (!st) return 0;
+  if (!isWin && st.blocks != null) return Number(st.blocks) * 512;
+  const sz = Number(st.size ?? 0);
+  return sz > 0 ? Math.ceil(sz / 4096) * 4096 : 0;
+}
 
 export function stateDir() {
   if (process.env.DEADWEIGHTS_HOME) return path.resolve(process.env.DEADWEIGHTS_HOME);
+  if (isWin) return path.join(process.env.LOCALAPPDATA || path.join(home(), 'AppData', 'Local'), 'deadweights');
   return path.join(process.env.XDG_STATE_HOME || path.join(home(), '.local', 'state'), 'deadweights');
 }
 

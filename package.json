@@ -1,13 +1,13 @@
 {
   "name": "deadweights",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "See what AI coding tools left on your disk, what is safe to clear, and what isn't.",
   "author": "Abhranshu Bagchi <jishmisc28@users.noreply.github.com>",
   "type": "module",
   "bin": { "deadweights": "bin/deadweights.js" },
   "files": ["bin", "src", "helper", "LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md"],
   "engines": { "node": ">=20.0.0" },
-  "os": ["darwin", "linux"],
+  "os": ["darwin", "linux", "win32"],
   "scripts": {
     "test": "node --test test/*.test.js",
     "fuzz": "node test/fuzz.js",

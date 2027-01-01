@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sqliteBin } from './compact.js';
 import { openFiles, privateBytes } from './platform.js';
-import { home, isMac, lstat } from './util.js';
+import { allocBytes, home, isMac, isWin, lstat } from './util.js';
 
 /**
  * Threshold above which a composerData:<id> row with no bubbleId rows is
@@ -24,13 +24,17 @@ const h = (...p) => path.join(home(), ...p);
 const cursorGlobalDb = () => (
   isMac
     ? h('Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb')
-    : path.join(process.env.XDG_CONFIG_HOME || h('.config'), 'Cursor', 'User', 'globalStorage', 'state.vscdb')
+    : isWin
+      ? path.join(process.env.APPDATA || h('AppData', 'Roaming'), 'Cursor', 'User', 'globalStorage', 'state.vscdb')
+      : path.join(process.env.XDG_CONFIG_HOME || h('.config'), 'Cursor', 'User', 'globalStorage', 'state.vscdb')
 );
 const grokSessionsDir = () => h('.grok', 'agent-host-daemon', 'sessions');
 const cursorProjectsDir = () => h('.cursor', 'projects');
 
 function fileUri(p, immutable = false) {
-  const encoded = path.resolve(p)
+  let resolved = path.resolve(p).replaceAll('\\', '/');
+  if (/^[A-Za-z]:\//.test(resolved)) resolved = `/${resolved}`;
+  const encoded = resolved
     .replaceAll('%', '%25')
     .replaceAll('?', '%3F')
     .replaceAll('#', '%23');
@@ -62,9 +66,9 @@ function queryReadOnly(db, sql) {
 }
 
 const allocWithWal = (p, st) => {
-  let b = Number(st.blocks) * 512;
+  let b = allocBytes(st);
   const wal = lstat(`${p}-wal`);
-  if (wal?.isFile()) b += Number(wal.blocks) * 512;
+  if (wal?.isFile()) b += allocBytes(wal);
   return b;
 };
 
@@ -139,7 +143,7 @@ export function detectDoubleStorage({
     const p = path.join(grokDir, name, 'session.sqlite');
     const st = lstat(p);
     if (st?.isFile()) {
-      grokFiles.push({ id: name, path: p, alloc: allocWithWal(p, st), mainAlloc: Number(st.blocks) * 512, nlink: Number(st.nlink), st });
+      grokFiles.push({ id: name, path: p, alloc: allocWithWal(p, st), mainAlloc: allocBytes(st), nlink: Number(st.nlink), st });
     }
   }
   if (!grokFiles.length) return null;
@@ -148,14 +152,14 @@ export function detectDoubleStorage({
 
   // Check if APFS/btrfs clones share blocks across BOTH stores (not just a snapshot of one).
   const privMap = privateBytes([
-    { path: cursorDbPath, nlink: Number(cSt.nlink), alloc: Number(cSt.blocks) * 512 },
+    { path: cursorDbPath, nlink: Number(cSt.nlink), alloc: allocBytes(cSt) },
     ...grokFiles.map((f) => ({ path: f.path, nlink: f.nlink, alloc: f.mainAlloc })),
   ]);
   const cursorPriv = privMap.get(cursorDbPath);
   const grokPriv = grokFiles.every((f) => privMap.get(f.path) != null)
     ? grokFiles.reduce((n, f) => n + privMap.get(f.path), 0)
     : null;
-  const cursorShared = cursorPriv != null && cursorPriv < Number(cSt.blocks) * 512 * 0.9;
+  const cursorShared = cursorPriv != null && cursorPriv < allocBytes(cSt) * 0.9;
   const grokShared = grokPriv != null && grokPriv < grokFiles.reduce((n, f) => n + f.mainAlloc, 0) * 0.9;
   const sharedBlocks = cursorShared && grokShared;
 

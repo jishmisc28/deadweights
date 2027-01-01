@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isMac, uid } from './util.js';
+import { isMac, isWin, uid } from './util.js';
 
 const RUNTIMES = [
   ['Ollama', /(^|\/)ollama( |$)|Ollama\.app\//], ['LM Studio', /LM Studio\.app\/|^\S*\/\.lmstudio\/|(^|\/)(lms|llmster|lm-studio)( |$)/i],
@@ -126,6 +126,7 @@ export function classify(procs, { me = uid(), self = process.pid, now = Date.now
 }
 
 export function scanProcesses() {
+  if (isWin) return { processes: [], running: new Set(), available: false, uses: () => false };
   const procs = isMac ? listMac() : listLinux();
   if (!procs) return { processes: [], running: new Set(), available: false, uses: () => false };
   const r = classify(procs);

@@ -2,12 +2,16 @@
 // one, append to STORES: { tool, roots(env), read(root, ctx) }.
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, isMac, lstat, readJson, stamp } from './util.js';
+import { allocBytes, home, isMac, isWin, lstat, readJson, stamp } from './util.js';
 
 const WEIGHT = /\.(gguf|ggml|safetensors|ckpt|pt|pth|bin|onnx|npz|mlmodelc|task|tflite)$/i;
 const PARTIAL = /(\.incomplete|\.part|\.partial|\.download|\.crdownload|-partial(-\d+)?)$/i;
 const h = (...p) => path.join(home(), ...p);
-const appSupport = (...p) => (isMac ? h('Library', 'Application Support', ...p) : path.join(process.env.XDG_DATA_HOME || h('.local', 'share'), ...p));
+const appSupport = (...p) => (
+  isMac ? h('Library', 'Application Support', ...p)
+    : isWin ? path.join(process.env.APPDATA || h('AppData', 'Roaming'), ...p)
+      : path.join(process.env.XDG_DATA_HOME || h('.local', 'share'), ...p)
+);
 const uniq = (list) => [...new Set(list.filter(Boolean).map((p) => path.resolve(p.replace(/^~(?=\/|$)/, home()))))];
 
 function entries(dir, ctx) {
@@ -29,7 +33,7 @@ function record(p, extra) {
   const st = lstat(p);
   if (!st?.isFile()) return null;
   return {
-    path: p, ...stamp(st), alloc: Number(st.blocks) * 512, nlink: Number(st.nlink), uid: Number(st.uid), gid: Number(st.gid),
+    path: p, ...stamp(st), alloc: allocBytes(st), nlink: Number(st.nlink), uid: Number(st.uid), gid: Number(st.gid),
     mode: Number(st.mode) & 0o7777, mtimeMs: Number(st.mtimeMs), weight: false, partial: false, referenced: true, models: [], digest: null, ...extra,
   };
 }

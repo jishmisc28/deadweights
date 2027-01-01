@@ -13,11 +13,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { inspectCursorBackup } from './cursor-backup.js';
 import { privateBytes, volume } from './platform.js';
-import { home, isMac, lstat, readJson, shortId } from './util.js';
+import { allocBytes, home, isMac, isWin, lstat, readJson, shortId } from './util.js';
 
 const h = (...p) => path.join(home(), ...p);
 const env = process.env;
-const app = (name) => (isMac ? h('Library', 'Application Support', name) : path.join(env.XDG_CONFIG_HOME || h('.config'), name));
+const app = (name) => (
+  isMac ? h('Library', 'Application Support', name)
+    : isWin ? path.join(env.APPDATA || h('AppData', 'Roaming'), name)
+      : path.join(env.XDG_CONFIG_HOME || h('.config'), name)
+);
 
 const electron = (tool, dir, proc) => {
   const base = app(dir);
@@ -44,6 +48,8 @@ export function agentEntries() {
     ...(isMac ? [
       e('Claude Code', 'claude', 'log', 'MCP logs', h('Library', 'Caches', 'claude-cli-nodejs')),
       e('Claude Desktop', 'Claude', 'state', 'virtual machine image', path.join(app('Claude'), 'vm_bundles')),
+    ] : isWin ? [
+      e('Claude Code', 'claude', 'log', 'MCP logs', path.join(env.LOCALAPPDATA || h('AppData', 'Local'), 'claude-cli-nodejs')),
     ] : [e('Claude Code', 'claude', 'log', 'MCP logs', h('.cache', 'claude-cli-nodejs'))]),
     ...['Cache', 'Code Cache', 'GPUCache'].map((d) => e('Claude Desktop', 'Claude', 'cache', 'caches', path.join(app('Claude'), d))),
     e('Codex', 'codex', 'history', 'session transcripts', path.join(codex, 'sessions')),
@@ -53,8 +59,8 @@ export function agentEntries() {
     e('Gemini CLI', 'gemini', 'history', 'chats and checkpoints', h('.gemini', 'tmp')),
     e('Antigravity', 'antigravity', 'media', 'browser recordings (cannot be recreated)', h('.gemini', 'antigravity', 'browser_recordings')),
     e('Antigravity', 'antigravity', 'history', 'conversations and artifacts', h('.gemini', 'antigravity'), { skipNames: ['browser_recordings'] }),
-    e('opencode', 'opencode', 'history', 'sessions', path.join(env.XDG_DATA_HOME || h('.local', 'share'), 'opencode', 'storage')),
-    e('opencode', 'opencode', 'log', 'logs', path.join(env.XDG_DATA_HOME || h('.local', 'share'), 'opencode', 'log')),
+    e('opencode', 'opencode', 'history', 'sessions', path.join(isWin ? (env.LOCALAPPDATA || h('AppData', 'Local')) : (env.XDG_DATA_HOME || h('.local', 'share')), 'opencode', 'storage')),
+    e('opencode', 'opencode', 'log', 'logs', path.join(isWin ? (env.LOCALAPPDATA || h('AppData', 'Local')) : (env.XDG_DATA_HOME || h('.local', 'share')), 'opencode', 'log')),
     ...electron('Cursor', 'Cursor', 'cursor'),
     e('Cursor', 'cursor', 'state', 'extensions', h('.cursor', 'extensions'), { userDir: path.join(app('Cursor'), 'User'), argvPath: h('.cursor', 'argv.json'), hint: 'old extension versions can accumulate; manage via Cursor Extensions' }),
     e('Grok Build', 'grok', 'history', 'session databases', h('.grok', 'agent-host-daemon', 'sessions')),
@@ -78,13 +84,13 @@ export function agentEntries() {
 /** Sizes a tree from metadata alone. Hard links count once and symlinks are never followed. */
 export function measureTree(root, skipNames = null, { seen = new Set(), largeFiles = null } = {}) {
   const t = { logical: 0, allocated: 0, files: 0, newestMs: 0, complete: true };
-  const norm = (s) => (isMac ? s.toLowerCase() : s);
+  const norm = (s) => (isMac || isWin ? s.toLowerCase() : s);
   const skipSet = skipNames?.length ? new Set(skipNames.map(norm)) : null;
   const visit = (p, isRoot = false) => {
     const st = lstat(p);
     if (!st) { t.complete = false; return; }
     if (st.nlink > 1n && !st.isDirectory()) { const id = `${st.dev}:${st.ino}`; if (seen.has(id)) return; seen.add(id); }
-    const alloc = Number(st.blocks) * 512;
+    const alloc = allocBytes(st);
     t.allocated += alloc;
     t.newestMs = Math.max(t.newestMs, Number(st.mtimeMs));
     if (st.isDirectory()) {
@@ -259,6 +265,7 @@ export function scanAgents({ idleDays, running, uses, now = Date.now(), withTota
   const largeFiles = [];
   const blockReason = (a, m, targetPath) => {
     if (!RECLAIMABLE.has(a.kind)) return a.kind === 'history' ? 'your history' : a.kind === 'work' ? 'may hold unsaved work' : 'in use by the tool';
+    if (isWin) return 'Windows is read-only for now';
     if (!m.complete) return 'could not be read completely';
     if (!running) return 'running programs could not be listed';
     if (a.proc && running.has(a.proc.toLowerCase())) return `${a.tool} is running`;

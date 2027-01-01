@@ -120,10 +120,10 @@ All options and exit codes: [docs/USAGE.md](https://github.com/jishmisc28/deadwe
 
 ## What it works with
 
-- **Systems:** macOS (APFS) and Linux (btrfs, XFS, ext4), Node 20+, zero runtime dependencies.
+- **Systems:** macOS (APFS), Linux (btrfs, XFS, ext4), and Windows (read-only scan; [details](https://github.com/jishmisc28/deadweights/blob/main/docs/windows.md)), Node 20+, zero runtime dependencies.
 - **Coding tools:** Claude Code, Claude Desktop, Codex, Gemini CLI, Antigravity, opencode, Cursor, Grok Build, Windsurf, VS Code, Trae, Kiro, `npx` MCP caches.
 - **Model stores:** Ollama, LM Studio, Hugging Face (including MLX), ModelScope, PyTorch Hub, ComfyUI, llama.cpp, GPT4All, Jan, Whisper, oMLX, MTPLX, mlx-serve, Private LLM, Google AI Edge Gallery, `~/models`, `--path <folder>`.
-- **Not supported yet:** Windows ([status](https://github.com/jishmisc28/deadweights/blob/main/docs/windows.md)).
+- **Write support on Windows:** Windows runs read-only scans (`reclaim`, `compact`, `shrink`, `undo`, `purge`, `stop` require macOS or Linux).
 
 ## Limits
 

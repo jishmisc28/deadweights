@@ -8,13 +8,15 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sqliteBin } from './compact.js';
 import { openFiles, privateBytes } from './platform.js';
-import { home, isMac, lstat, uid } from './util.js';
+import { allocBytes, home, isMac, isWin, lstat, uid } from './util.js';
 
 const h = (...p) => path.join(home(), ...p);
 export const cursorGlobalStorageDir = () => (
   isMac
     ? h('Library', 'Application Support', 'Cursor', 'User', 'globalStorage')
-    : path.join(process.env.XDG_CONFIG_HOME || h('.config'), 'Cursor', 'User', 'globalStorage')
+    : isWin
+      ? path.join(process.env.APPDATA || h('AppData', 'Roaming'), 'Cursor', 'User', 'globalStorage')
+      : path.join(process.env.XDG_CONFIG_HOME || h('.config'), 'Cursor', 'User', 'globalStorage')
 );
 
 const KNOWN_REMOTE_ID_COLS = new Set(['id', 'composerId', 'agentId', 'uuid']);
@@ -27,7 +29,9 @@ const ITEM_TABLE_CHAT_WHERE = [
 ].join(' OR ');
 
 function fileUri(p, immutable = true) {
-  const encoded = path.resolve(p)
+  let resolved = path.resolve(p).replaceAll('\\', '/');
+  if (/^[A-Za-z]:\//.test(resolved)) resolved = `/${resolved}`;
+  const encoded = resolved
     .replaceAll('%', '%25')
     .replaceAll('?', '%3F')
     .replaceAll('#', '%23');
@@ -200,7 +204,7 @@ export function inspectCursorBackup({
     path: backupPath,
     livePath,
     logical: Number(bSt.size),
-    allocated: Number(bSt.blocks) * 512,
+    allocated: allocBytes(bSt),
     newestMs: Number(bSt.mtimeMs),
     safe: false,
     why: '',
@@ -229,6 +233,7 @@ export function inspectCursorBackup({
   const priv = privMap.get(backupPath);
   base.frees = priv != null ? priv : base.allocated;
 
+  if (isWin) return { ...base, why: 'Windows is read-only for now' };
   const guardErr = checkIdleGuards({ globalStorageDir, livePath, backupPath, running, uses, open });
   if (guardErr) return { ...base, why: guardErr };
 

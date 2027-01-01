@@ -36,7 +36,9 @@ export function buildFixture(home, { scale = 1, mac = process.platform === 'darw
     const dir = path.join(home, '.cache/huggingface/hub', `models--${repo.replaceAll('/', '--')}`);
     put(path.relative(home, path.join(dir, 'blobs', sha(data))), data, 70);
     fs.mkdirSync(path.join(dir, 'snapshots/0a1b'), { recursive: true });
-    fs.symlinkSync(`../../blobs/${sha(data)}`, path.join(dir, 'snapshots/0a1b', file));
+    const link = path.join(dir, 'snapshots/0a1b', file);
+    try { fs.symlinkSync(`../../blobs/${sha(data)}`, link); }
+    catch (e) { if (process.platform === 'win32' && e?.code === 'EPERM') fs.copyFileSync(path.join(dir, 'blobs', sha(data)), link); else throw e; }
   };
   hf('Qwen/Qwen3-14B-GGUF', 'Qwen3-14B-Q4_K_M.gguf', qwen);
   hf('mlx-community/Llama-3.2-3B-4bit', 'model.safetensors', mlx);

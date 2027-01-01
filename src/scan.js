@@ -7,7 +7,7 @@ import { detectDoubleStorage } from './double.js';
 import { recordGrowth } from './growth.js';
 import { HashCache, sampleKey, sha256File } from './hash.js';
 import { freeBytes, privateBytes, volume } from './platform.js';
-import { VERSION, home, lstat, shortId, uid } from './util.js';
+import { VERSION, allocBytes, home, lstat, shortId, uid } from './util.js';
 
 const MB = 1000 * 1000;
 export const PARTIAL_IDLE_MS = 24 * 3600 * 1000;
@@ -86,7 +86,7 @@ function buildVendorActions(agents) {
     const st = lstat(db);
     if (st?.isFile()) {
       const walSt = lstat(`${db}-wal`);
-      const dbBytes = Number(st.blocks) * 512 + (walSt?.isFile() ? Number(walSt.blocks) * 512 : 0);
+      const dbBytes = allocBytes(st) + (walSt?.isFile() ? allocBytes(walSt) : 0);
       if (dbBytes >= 100e6) {
         const needBytes = dbBytes * 2;
         let availBytes = null;
@@ -125,7 +125,7 @@ function buildVendorActions(agents) {
       const bins = [];
       for (const n of fs.readdirSync(claudeVers.path)) {
         const st = lstat(path.join(claudeVers.path, n));
-        if (st?.isFile()) bins.push({ name: n, alloc: Number(st.blocks) * 512, mtimeMs: Number(st.mtimeMs) });
+        if (st?.isFile()) bins.push({ name: n, alloc: allocBytes(st), mtimeMs: Number(st.mtimeMs) });
       }
       if (bins.length > 1) {
         if (!activeVer) activeVer = bins.sort((a, b) => b.mtimeMs - a.mtimeMs)[0].name;

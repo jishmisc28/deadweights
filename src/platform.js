@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isMac, stateDir } from './util.js';
+import { isMac, isWin, stateDir } from './util.js';
 
 const HELPER = fileURLToPath(new URL('../helper/fsprobe.pl', import.meta.url));
 
@@ -20,6 +20,7 @@ const NETWORK = new Map([[0x6969, 'nfs'], [0xff534d42, 'cifs'], [0xfe534d42, 'sm
 let macMounts;
 /** { type, cow, supported }: whether copy-on-write clones are expected on the volume holding `p`. */
 export function volume(p) {
+  if (isWin) return { type: 'windows', cow: false, supported: false };
   if (isMac) {
     macMounts ??= run('/sbin/mount', []).out.split('\n').map((l) => /^.* on (.*) \((\w+)/.exec(l)).filter(Boolean)
       .map((m) => ({ at: m[1], type: m[2] })).sort((a, b) => b.at.length - a.at.length);
@@ -146,6 +147,7 @@ const canon = (p) => (isMac ? p.replace(/^\/System\/Volumes\/Data(?=\/)/, '').no
  * and callers must then refuse to change anything.
  */
 export function openFiles() {
+  if (isWin) return null;
   const byId = new Map();
   const paths = new Map();
   const commands = [];

@@ -437,7 +437,11 @@ export async function main(argv) {
   const { values: v, positionals: [cmd = 'scan', arg, ...rest] } = a;
   if (v.help) { process.stdout.write(HELP); return EXIT.ok; }
   if (v.version) { print(VERSION); return EXIT.ok; }
-  if (!['darwin', 'linux'].includes(process.platform)) throw new Error('macOS and Linux only for now; see docs/windows.md in the repository');
+  if (!['darwin', 'linux', 'win32'].includes(process.platform)) throw new Error('macOS, Linux, and Windows (read-only) only; see docs/windows.md');
+  if (process.platform === 'win32' && ['reclaim', 'compact', 'shrink', 'undo', 'purge', 'stop'].includes(cmd)) {
+    process.stderr.write(`deadweights: Windows is read-only for now (${cmd} requires macOS or Linux). See docs/windows.md.\n`);
+    return EXIT.usage;
+  }
   if (rest.length || (arg != null && !['undo', 'purge', 'stop'].includes(cmd))) { process.stderr.write(`deadweights: unexpected argument ${clean(rest[0] ?? arg)}\n`); return EXIT.usage; }
   switch (cmd) {
     case 'scan': {
@@ -448,7 +452,7 @@ export async function main(argv) {
         const total = agents + models;
         const top = buildFindings(r)[0] ?? null;
         const topFinding = top ? `${human(top.bytes)} - ${clean(top.headline)}` : null;
-        const hostLabel = process.platform === 'darwin' ? 'AI on my Mac' : 'AI on this machine';
+        const hostLabel = process.platform === 'darwin' ? 'AI on my Mac' : process.platform === 'win32' ? 'AI on Windows' : 'AI on this machine';
         if (v.json) print(JSON.stringify({ total, agents, models, topFinding }));
         else {
           print(`${hostLabel}: ${human(total)} · agents ${human(agents)} · models ${human(models)}`);
